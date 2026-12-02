@@ -16,6 +16,11 @@ Item {
 
     readonly property string verdict: testVerdictStore.verdicts[testId] ?? "pending"
 
+    // Emitted just before the pass/fail button records the verdict and
+    // advances. Pages with side effects on leaving (e.g. audio playback that
+    // should stop) hook this instead of duplicating the footer buttons.
+    signal verdictRecorded(string verdict)
+
     // Tapping 通过/不通过 both record the verdict AND jump straight to the
     // next test in TestDefinitions.js's canonical order (operator workflow:
     // mark and move on). `nav.replace()` rather than pop()+push(): those are
@@ -73,6 +78,7 @@ Item {
                     foreground: theme.colors.errPillText
                     onClicked: {
                         testVerdictStore.setVerdict(root.testId, "failed")
+                        root.verdictRecorded("failed")
                         root.goToNext()
                     }
                 }
@@ -84,6 +90,7 @@ Item {
                     foreground: theme.colors.okPillText
                     onClicked: {
                         testVerdictStore.setVerdict(root.testId, "passed")
+                        root.verdictRecorded("passed")
                         root.goToNext()
                     }
                 }

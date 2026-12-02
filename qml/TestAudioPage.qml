@@ -33,6 +33,11 @@ TestPageFrame {
     }
     Component.onCompleted: restClient.get("/audio/factory-test/files")
 
+    // Playback is device-side and keeps looping after the operator has
+    // judged it; stop it as soon as either verdict is recorded, before the
+    // footer advances to the next test.
+    onVerdictRecorded: restClient.postJson("/audio/factory-test/stop", "{}")
+
     Column {
         width: parent.width
         spacing: 12

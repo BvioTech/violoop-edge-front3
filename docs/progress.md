@@ -610,3 +610,15 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
   drop-in 已删除，服务恢复主页。
 - **尚未做**：工厂测试列表的逐项描述（front2 的 `testNavDesc*` 文案还没
   搬）、其余产品页仍是 54px 全局字号。
+
+### 2026-12-02：音频播放测试记录判定时自动停止播放
+
+`TestPageFrame` 新增 `verdictRecorded(string verdict)` 信号，在记录通过/
+不通过之后、`goToNext()` 之前发出。`TestAudioPage` 接这个信号
+`POST /audio/factory-test/stop`——播放是设备侧 `aplay` 在循环，不主动停
+会一直循环到下一页。
+
+验证：用 `/tmp` 探针页（`import EdgeFrontQt`，实例化 `TestAudioPage` 后
+`page.verdictRecorded("passed")`）在 dev1 离屏跑，后端确实收到
+`/audio/factory-test/stop` 并回 `{"ok":false,"error":"nothing is playing"}`
+（探针时没有在播放），说明信号到自动停止的链路是通的。
