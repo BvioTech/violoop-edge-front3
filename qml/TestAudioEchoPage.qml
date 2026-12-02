@@ -35,7 +35,7 @@ TestPageFrame {
 
     Column {
         spacing: 16
-        Button {
+        DevButton {
             text: "录音 3 秒并回放"
             onClicked: {
                 statusText = "录音中..."
@@ -44,6 +44,6 @@ TestPageFrame {
                 restClient.postJson("/audio/factory-test/capture?ms=3000", "{}")
             }
         }
-        Text { color: "white"; font.pixelSize: 26; wrapMode: Text.WordWrap; width: 500; text: statusText }
+        Text { color: theme.colors.text; font.pixelSize: 32; wrapMode: Text.WordWrap; width: 500; text: statusText }
     }
 }

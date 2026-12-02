@@ -583,3 +583,30 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
   GPU 32–40%，SoC 45–46°C，RSS ≈ 370 MB。
 - **没接**：左右滑进 plan/calendar、纵向滑进 commitment/away、语音 CTA；
   这些页还不存在，等它们落地后再接，避免假入口。
+
+## 2026-12-02（下午二）：开发菜单/工厂测试/调试/版本升级统一到设计系统
+
+四块开发工具页从 Qt 默认控件换成设计系统组件：
+
+- 新增 `DevPage`（front2 DevScaffold 的等价壳层：2× 返回按钮、80px 标题、
+  右侧动作区、可选 verdict pill）、`DevButton`（`PillButton` 的 2× 版本）、
+  `DevSlider`（tokens 着色的滑块）、`NavCard`（标题+描述+状态点+chevron）、
+  `StatusPill`（通过/不通过/待测）。`DesignTokens` 增加开发页 2× 字阶
+  （`devTitle` 80、`devBody` 36、`devCaption` 36、`devBodySmall` 32、
+  `devLabel` 48）。
+- 开发菜单：标题 + 四张入口卡（工厂测试/调试/版本与更新/设计系统），
+  描述文案取自 front2 的中文 l10n。
+- 工厂测试：列表页改成"通过/不通过/待测/共"摘要 + 每项一张带 verdict
+  圆点的 NavCard，重置全部/压力测试放到头部动作区；`TestPageFrame`
+  统一成 DevPage + 描述 + 内容区 + 等宽的"不通过 / 通过"配色按钮
+  （front2 `_PassFailBar` 的布局），19 个子页的按钮全部换成 `DevButton`、
+  颜色改读 tokens、正文统一到 32px。
+- 调试：DevPage + ActionCard + DevButton + DevSlider（音量）；触摸诊断、
+  WiFi 配置、WifiScanList 一并换壳，WiFi 输入框也用了 tokens 背景/字号。
+- 版本与更新：DevPage + 刷新/立即升级动作 + ActionCard，业务逻辑
+  （UpgradeStore 的轮询/推送/失速规则）未动。
+- **验证**：26 个开发页逐个离屏加载，0 个 QML 错误；dev1 上重新打包部署，
+  真机截图确认开发菜单与工厂测试列表；临时 `EDGE_KIOSK_OPEN_PAGE`
+  drop-in 已删除，服务恢复主页。
+- **尚未做**：工厂测试列表的逐项描述（front2 的 `testNavDesc*` 文案还没
+  搬）、其余产品页仍是 54px 全局字号。

@@ -17,10 +17,10 @@ TestPageFrame {
     Flow {
         width: parent.width
         spacing: 12
-        Button { text: "红"; onClicked: solid(255, 0, 0) }
-        Button { text: "绿"; onClicked: solid(0, 255, 0) }
-        Button { text: "蓝"; onClicked: solid(0, 0, 255) }
-        Button { text: "关闭"; onClicked: restClient.postJson("/light/factory-test/off") }
-        Button { text: "自检 (R→G→B→W)"; onClicked: restClient.postJson("/light/factory-test/self-test", "{}") }
+        DevButton { text: "红"; onClicked: solid(255, 0, 0) }
+        DevButton { text: "绿"; onClicked: solid(0, 255, 0) }
+        DevButton { text: "蓝"; onClicked: solid(0, 0, 255) }
+        DevButton { text: "关闭"; onClicked: restClient.postJson("/light/factory-test/off") }
+        DevButton { text: "自检 (R→G→B→W)"; onClicked: restClient.postJson("/light/factory-test/self-test", "{}") }
     }
 }

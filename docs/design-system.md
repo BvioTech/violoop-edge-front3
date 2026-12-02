@@ -80,6 +80,11 @@
 | `glowTabLabel` | 32 / 900 / ls 0.64 | GlowTab |
 | `mono` / `monoSmall` | 16 / 13，DejaVu Sans Mono | 等宽数据 |
 
+开发页（工厂测试/调试/版本升级）按 front2 `DevScaffold` 的 **2× 文字缩放**
+使用单独的档位：`devTitle` 80/600、`devBody` 36/400、`devCaption` 36/600、
+`devBodySmall` 32/400、`devLabel` 48/600；`DevButton`/`NavCard`/`StatusPill`
+用的就是这些。
+
 字体族与 fallback 也照搬 front2：`Noto Sans CJK SC` → `DejaVu Sans` →
 `Noto Sans Kannada` → `Noto Color Emoji`。`main.cpp` 在 `QGuiApplication`
 之后用 `QFont::setFamilies()` 设同一串；`theme.fontFamily` 只给显式需要
@@ -110,6 +115,11 @@
 | `TaskCard.qml` | `_TaskCard` | 1132×239 比例、圆角 20、角标/标题/日期/动作四件套 |
 | `HiddenTapTarget.qml` | `_DevTapTarget` | 1.5s 内 5 连击触发一次，超时清零 |
 | `ArcGlowBackdrop.qml` | `ArcGlowBackdrop` | 两段贝塞尔光刃，Canvas 径向渐变模拟模糊 |
+| `DevPage.qml` | `DevScaffold` | 开发页壳层：2× 返回按钮、80px 标题、右侧动作区、可选的通过/不通过/待测 pill |
+| `DevButton.qml` | `OutlinedPillButton` / `FilledPillButton`（2×） | `PillButton` 的 2× 版本（48px 标签、48/32 内边距） |
+| `DevSlider.qml` | — | 开发页滑块，tokens 着色（调试页音量、背光测试） |
+| `NavCard.qml` | `_LauncherCard` / `_NavCard` | 标题 + 描述 + 状态点 + chevron 的入口卡 |
+| `StatusPill.qml` | `_StatusPill` | 通过/不通过/待测的 verdict 胶囊 |
 | `StatusDot.qml`（改造） | `StatusDotIndicator` | 颜色改读 `theme.colors` |
 | `ActionCard.qml`（改造） | `StatusTile` 的卡片观感 | 颜色/圆角/标题字阶改读 token |
 | `DevDesignPage.qml` | — | 仅供真机/离屏截图核对 token 与组件的开发页，从开发菜单进入 |
@@ -120,10 +130,10 @@
 
 ## 已知差异 / 下一阶段
 
-- **页面正文的字号**：现有 30 多个页面仍以 `AppShell` 的全局
-  `font.pixelSize: 54` 为基准，没有逐页换成 `theme.type.*`。front2 的
-  测试/调试页靠 Flutter `textScaler`（2×/4×）放大，Qt 这边没有等价机制；
-  逐页改造时再决定是保留 54 基准还是引入页面级缩放。
+- **页面正文的字号**：开发菜单/工厂测试/调试/版本升级已经切到 front2
+  DevScaffold 的 2× 档位（`theme.type.dev*` + `DevPage`/`DevButton`/
+  `NavCard`/`StatusPill`/`DevSlider`）；其余产品页仍以 `AppShell` 的全局
+  `font.pixelSize: 54` 为基准，逐页改造时再统一。
 - **首页**：内容已按 front2 布局重排（时钟/轮播/任务卡/220×220 3D 吉祥物/
   五连击开发入口，见 README）。左右滑进 plan/calendar、纵向滑进
   commitment/away、以及语音 CTA 的目标页还不存在，这轮有意没接，

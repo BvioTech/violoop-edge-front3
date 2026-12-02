@@ -20,7 +20,7 @@ TestPageFrame {
 
     Text {
         id: snText
-        color: "white"
+        color: theme.colors.text
         font.pixelSize: 42
         text: "SN: -"
     }

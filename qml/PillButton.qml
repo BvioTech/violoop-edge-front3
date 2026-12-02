@@ -18,16 +18,21 @@ Item {
     property color background: theme.colors.accent
     property color foreground: variant === "filled" ? theme.colors.background : theme.colors.text
 
+    // The dev pages run at front2's 2x text scale: they set a larger label
+    // font (theme.type.devLabel) and scale 2 for the padding and radius.
+    property font labelFont: theme.type.labelLarge
+    property real scale: 1
+
     signal clicked()
 
-    implicitWidth: label.implicitWidth + theme.spacing.lg * 2
-    implicitHeight: label.implicitHeight + theme.spacing.md * 2
+    implicitWidth: label.implicitWidth + theme.spacing.lg * 2 * scale
+    implicitHeight: label.implicitHeight + theme.spacing.md * 2 * scale
     opacity: enabled ? 1.0 : 0.45
 
     Rectangle {
         id: chrome
         anchors.fill: parent
-        radius: theme.radii.button
+        radius: theme.radii.button * root.scale
         color: root.variant === "filled" ? root.background : "transparent"
         border.width: root.variant === "outlined" ? 2 : 0
         border.color: theme.colors.borderStrong

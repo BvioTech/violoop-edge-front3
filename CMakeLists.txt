@@ -34,6 +34,11 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/AppShell.qml
         qml/DesignTokens.qml
         qml/AppHeader.qml
+        qml/DevPage.qml
+        qml/DevButton.qml
+        qml/DevSlider.qml
+        qml/NavCard.qml
+        qml/StatusPill.qml
         qml/StatusGlyph.qml
         qml/DevicePill.qml
         qml/PillButton.qml

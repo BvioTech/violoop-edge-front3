@@ -20,12 +20,16 @@
   头（`AppHeader.qml`：左侧 WiFi/云端/HDMI/USB/配对口状态字形，右侧设备
   胶囊，`/status/client` 的名字）。左右滑进 plan/calendar、纵向滑进
   commitment/away、语音 CTA 等目标页还没有，这轮没有接。
-- **工厂测试**：19 项测试 + `/stress` 占位。
+- **工厂测试**：19 项测试 + `/stress` 占位。列表和 19 个子页统一用
+  `DevPage`/`NavCard`/`StatusPill`/`DevButton`（front2 的 DevScaffold 2× 字号），
+  子页底部是等宽的“不通过 / 通过”按钮。
 - **开发菜单**：工厂测试、调试、版本和升级的入口，以及只给开发/设计核对用的
-  "设计系统"页（`DevDesignPage.qml`，token 与共享组件画廊）。
+  "设计系统"页（`DevDesignPage.qml`，token 与共享组件画廊）；入口是 front2
+  同款标题+描述卡片。
 - **调试**：设备状态、授权、音量、推送、升级回放、音频资源、SSH、
-  恢复出厂、触摸诊断、WiFi 配置。
-- **版本和升级**：轮询/推送合并、不可达宽限、失速检测、自适应轮询规则。
+  恢复出厂、触摸诊断、WiFi 配置；卡片和按钮统一走设计系统组件。
+- **版本和升级**：轮询/推送合并、不可达宽限、失速检测、自适应轮询规则；
+  页面用 `DevPage` 壳层 + `ActionCard`。
 
 详细进度见 `docs/progress.md`。
 
@@ -49,6 +53,8 @@
 │                       共享组件见 AppHeader/StatusGlyph/
 │                       DevicePill/PillButton/GlowTab/TaskCard/DatePill/
 │                       CornerTag/HiddenTapTarget/ArcGlowBackdrop；
+│                       开发页另有一套 2× 字号的 DevPage/DevButton/
+│                       DevSlider/NavCard/StatusPill；
 │                       TestPageFrame.qml 是 19+ 工厂测试子页面共用的外壳；
 │                       主页是 HomePage.qml（时钟/轮播/任务卡/吉祥物槽）+
 │                       MascotScene.qml（模型、灯光、相机）+ PerfOverlay.qml

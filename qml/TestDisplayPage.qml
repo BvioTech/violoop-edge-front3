@@ -19,12 +19,12 @@ TestPageFrame {
                 { name: "白", color: "#ffffff" },
                 { name: "黑", color: "#000000" },
             ]
-            delegate: Button {
+            delegate: DevButton {
                 text: modelData.name
                 onClicked: sweep.color = modelData.color
             }
         }
-        Button { text: "退出全屏色块"; onClicked: sweep.visible = false }
+        DevButton { text: "退出全屏色块"; onClicked: sweep.visible = false }
     }
 
     Rectangle {

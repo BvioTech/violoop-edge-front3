@@ -231,6 +231,40 @@ QtObject {
             weight: 500
         })
 
+        // Dev/test/debug pages run at front2's 2x text scale (DevScaffold's
+        // _textScale): displaySmall 40 -> 80, titleMedium 18 -> 36,
+        // bodyMedium 18 -> 36, bodySmall 16 -> 32, labelLarge 24 -> 48.
+        // Keeping them here, rather than multiplying in every page, is what
+        // keeps the dev tooling on one scale.
+        readonly property font devTitle: Qt.font({
+            family: root.fontFamily,
+            pixelSize: 80,
+            weight: 600,
+            letterSpacing: 1.6
+        })
+        readonly property font devBody: Qt.font({
+            family: root.fontFamily,
+            pixelSize: 36,
+            weight: 400
+        })
+        readonly property font devCaption: Qt.font({
+            family: root.fontFamily,
+            pixelSize: 36,
+            weight: 600,
+            letterSpacing: 0.7
+        })
+        readonly property font devBodySmall: Qt.font({
+            family: root.fontFamily,
+            pixelSize: 32,
+            weight: 400
+        })
+        readonly property font devLabel: Qt.font({
+            family: root.fontFamily,
+            pixelSize: 48,
+            weight: 600,
+            letterSpacing: 1
+        })
+
         // GlowTab's label: 32 / w900 / 0.64.
         readonly property font glowTabLabel: Qt.font({
             family: root.fontFamily,

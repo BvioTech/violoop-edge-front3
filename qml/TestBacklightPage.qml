@@ -26,9 +26,8 @@ TestPageFrame {
 
     Column {
         spacing: 16
-        Text { color: "white"; font.pixelSize: 30; text: "当前亮度: " + currentPercent + "%" }
-        Slider {
-            width: 400
+        Text { color: theme.colors.text; font.pixelSize: 32; text: "当前亮度: " + currentPercent + "%" }
+        DevSlider {
             from: 0
             to: 100
             value: currentPercent

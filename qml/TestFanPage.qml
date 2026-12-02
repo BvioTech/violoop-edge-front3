@@ -34,9 +34,9 @@ TestPageFrame {
         spacing: 16
         Row {
             spacing: 12
-            Button { text: "全速 (100%)"; onClicked: run(100) }
-            Button { text: "停止 (0%)"; onClicked: run(0) }
+            DevButton { text: "全速 (100%)"; onClicked: run(100) }
+            DevButton { text: "停止 (0%)"; onClicked: run(0) }
         }
-        Text { color: "white"; font.pixelSize: 26; wrapMode: Text.WordWrap; width: 500; text: resultText }
+        Text { color: theme.colors.text; font.pixelSize: 32; wrapMode: Text.WordWrap; width: 500; text: resultText }
     }
 }

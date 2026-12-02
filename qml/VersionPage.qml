@@ -1,48 +1,47 @@
 import QtQuick
-import QtQuick.Controls
 
-// Equivalent of edge-front2's lib/pages/version/version_page.dart, backed
-// by src/UpgradeStore.h/.cpp (ported from lib/stores/upgrade_store.dart -
-// see that port's header comment for the business rules). Real
-// /upgrade/status and /upgrade/versions shapes confirmed on dev1 (see
-// docs/progress.md). Progress card first, "the only card anyone is
-// looking at during an OTA" - same ordering as upstream.
-Item {
+// edge-front2's version_page.dart, backed by src/UpgradeStore (business
+// rules unchanged). The view layer now uses the design system's DevPage,
+// ActionCard and DevButton; content order still puts the progress card
+// first, the only card anyone looks at during an OTA.
+DevPage {
     id: root
+
+    title: "版本与更新"
+    onBack: nav.pop()
 
     Component.onCompleted: upgradeStore.start()
     Component.onDestruction: upgradeStore.stop()
 
+    actions: [
+        DevButton {
+            text: "刷新"
+            variant: "outlined"
+            onClicked: upgradeStore.refreshAll()
+        },
+        DevButton {
+            text: upgradeStore.triggering ? "触发中..." : "立即升级"
+            enabled: !upgradeStore.triggering && !upgradeStore.upgrading
+            onClicked: upgradeStore.trigger()
+        }
+    ]
+
     Flickable {
         anchors.fill: parent
-        anchors.margins: 16
         contentHeight: col.implicitHeight
         clip: true
 
         Column {
             id: col
             width: parent.width
-            spacing: 12
+            spacing: theme.spacing.lg
 
-            Flow {
-                width: parent.width
-                spacing: 16
-                Button { text: "< 返回"; onClicked: nav.pop() }
-                // No anchors.verticalCenter - Flow doesn't support
-                // anchors on its children (see TestLandingPage.qml's
-                // equivalent comment).
-                Text { text: "版本和升级"; color: "white"; font.pixelSize: 46; topPadding: 14 }
-                Button { text: "刷新"; onClicked: upgradeStore.refreshAll() }
-                Button {
-                    text: upgradeStore.triggering ? "触发中..." : "立即升级"
-                    enabled: !upgradeStore.triggering && !upgradeStore.upgrading
-                    onClicked: upgradeStore.trigger()
-                }
-            }
             Text {
                 visible: upgradeStore.triggerError.length > 0
-                color: "#e57373"
-                font.pixelSize: 22
+                color: theme.colors.err
+                font: theme.type.devBodySmall
+                width: parent.width
+                wrapMode: Text.WordWrap
                 text: "触发失败: " + upgradeStore.triggerError
             }
 
@@ -50,19 +49,21 @@ Item {
                 width: parent.width
                 title: "升级进度"
                 Text {
-                    color: upgradeStore.unreachable ? "#ffb300" : "white"
-                    font.pixelSize: 26
+                    color: upgradeStore.unreachable ? theme.colors.warning : theme.colors.text
+                    font: theme.type.devBody
                     text: upgradeStore.unreachable ? "升级中，设备暂时不可达（正在重连）..." : (upgradeStore.upgrading ? "升级进行中" : "空闲")
                 }
                 Text {
                     visible: upgradeStore.stalled
-                    color: "#e57373"
-                    font.pixelSize: 24
+                    color: theme.colors.err
+                    font: theme.type.devBodySmall
                     text: "进度已停滞 " + upgradeStore.progressAgeSeconds + " 秒"
                 }
                 Text {
-                    color: "#cccccc"
-                    font.pixelSize: 24
+                    color: theme.colors.textMuted
+                    font: theme.type.devBodySmall
+                    width: parent.width
+                    wrapMode: Text.WordWrap
                     text: {
                         const p = upgradeStore.progress
                         if (!p || Object.keys(p).length === 0) return "(无进度记录)"
@@ -80,8 +81,8 @@ Item {
                         return (p && p.plan) ? p.plan : []
                     }
                     delegate: Text {
-                        color: "#9e9e9e"
-                        font.pixelSize: 22
+                        color: theme.colors.textMuted
+                        font: theme.type.devBodySmall
                         text: modelData.name + ": " + modelData.from + " → " + modelData.to
                     }
                 }
@@ -91,8 +92,8 @@ Item {
                 width: parent.width
                 title: "服务版本"
                 Text {
-                    color: "white"
-                    font.pixelSize: 24
+                    color: theme.colors.text
+                    font: theme.type.devBody
                     text: {
                         const v = upgradeStore.versions
                         const s = (v && v.service) ? v.service : {}
@@ -105,8 +106,10 @@ Item {
                 width: parent.width
                 title: "系统信息"
                 Text {
-                    color: "white"
-                    font.pixelSize: 24
+                    color: theme.colors.text
+                    font: theme.type.devBody
+                    width: parent.width
+                    wrapMode: Text.WordWrap
                     text: {
                         const v = upgradeStore.versions
                         const os = (v && v.os) ? v.os : {}
@@ -120,7 +123,8 @@ Item {
                 width: parent.width
                 title: "安装包"
                 Column {
-                    spacing: 2
+                    width: parent.width
+                    spacing: theme.spacing.xs
                     Repeater {
                         model: {
                             const v = upgradeStore.versions
@@ -128,8 +132,8 @@ Item {
                             return Object.keys(pkgs).map((name) => ({name: name, info: pkgs[name]}))
                         }
                         delegate: Text {
-                            color: modelData.info.installed ? "#cccccc" : "#666666"
-                            font.pixelSize: 22
+                            color: modelData.info.installed ? theme.colors.textMuted : theme.colors.neutral
+                            font: theme.type.devBodySmall
                             text: modelData.name + ": " + (modelData.info.installed ? modelData.info.version : "未安装")
                         }
                     }
@@ -140,8 +144,10 @@ Item {
                 width: parent.width
                 title: "升级单元状态"
                 Text {
-                    color: "white"
-                    font.pixelSize: 24
+                    color: theme.colors.text
+                    font: theme.type.devBody
+                    width: parent.width
+                    wrapMode: Text.WordWrap
                     text: {
                         const s = upgradeStore.status
                         if (!s || Object.keys(s).length === 0) return "(无数据)"
@@ -152,8 +158,10 @@ Item {
                 }
                 Text {
                     visible: upgradeStore.statusError.length > 0
-                    color: "#e57373"
-                    font.pixelSize: 22
+                    color: theme.colors.err
+                    font: theme.type.devBodySmall
+                    width: parent.width
+                    wrapMode: Text.WordWrap
                     text: "状态读取失败: " + upgradeStore.statusError
                 }
             }

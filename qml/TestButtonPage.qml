@@ -38,13 +38,13 @@ TestPageFrame {
 
     Column {
         spacing: 16
-        Button {
+        DevButton {
             text: "开始（10 秒内按键）"
             onClicked: {
                 resultText = "等待按键..."
                 restClient.postJson("/sign/factory-test/button", "{}")
             }
         }
-        Text { color: "white"; font.pixelSize: 24; wrapMode: Text.WordWrap; width: 500; text: resultText }
+        Text { color: theme.colors.text; font.pixelSize: 32; wrapMode: Text.WordWrap; width: 500; text: resultText }
     }
 }

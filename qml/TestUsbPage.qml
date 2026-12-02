@@ -9,8 +9,8 @@ TestPageFrame {
     description: "将测试设备插入 USB-A 口，确认主机端能识别（无需本页操作）。"
 
     Text {
-        color: "#bbbbbb"
-        font.pixelSize: 28
+        color: theme.colors.textMuted
+        font.pixelSize: 32
         text: "纯目测测试，无接口调用。"
     }
 }

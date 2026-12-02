@@ -34,13 +34,13 @@ TestPageFrame {
 
     Column {
         spacing: 16
-        Button {
+        DevButton {
             text: "扫描"
             onClicked: {
                 resultText = "扫描中（可能需要几十秒）..."
                 restClient.postJson("/wifi/factory-test/scan", "{}")
             }
         }
-        Text { color: "white"; font.pixelSize: 26; wrapMode: Text.WordWrap; width: 500; text: resultText }
+        Text { color: theme.colors.text; font.pixelSize: 32; wrapMode: Text.WordWrap; width: 500; text: resultText }
     }
 }

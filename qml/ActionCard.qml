@@ -14,16 +14,22 @@ Rectangle {
     color: theme.colors.card
     border.color: theme.colors.borderCard
     radius: theme.radii.taskCard
-    implicitHeight: contentCol.implicitHeight + 32
+    implicitHeight: contentCol.implicitHeight + theme.spacing.lg * 2
 
     Column {
         id: contentCol
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 16
-        spacing: 8
+        anchors.margins: theme.spacing.lg
+        spacing: theme.spacing.md
 
-        Text { text: root.title; color: theme.colors.text; font: theme.type.headlineSmall }
+        Text {
+            text: root.title
+            color: theme.colors.text
+            font: theme.type.devCaption
+            width: parent.width
+            wrapMode: Text.WordWrap
+        }
     }
 }
