@@ -33,13 +33,13 @@ TestPageFrame {
 
     Column {
         spacing: 16
-        Button {
+        DevButton {
             text: "运行 PING 测试"
             onClicked: {
                 resultText = "运行中..."
                 restClient.postJson("/sign/factory-test/ping", "{}")
             }
         }
-        Text { color: "white"; font.pixelSize: 24; wrapMode: Text.WordWrap; width: 500; text: resultText }
+        Text { color: theme.colors.text; font.pixelSize: 32; wrapMode: Text.WordWrap; width: 500; text: resultText }
     }
 }

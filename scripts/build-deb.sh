@@ -54,6 +54,7 @@ STAGE="$APP_DIR/output/stage-$ARCH"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/DEBIAN" \
     "$STAGE/opt/violoop-edge-kiosk-qt/assets/away" \
+    "$STAGE/opt/violoop-edge-kiosk-qt/assets/home" \
     "$STAGE/etc/violoop" \
     "$STAGE/usr/bin" \
     "$STAGE/usr/lib/systemd/system" \
@@ -62,7 +63,8 @@ mkdir -p "$STAGE/DEBIAN" \
 # The whole QML tree is compiled into the binary via Qt's resource system
 # (qt_add_qml_module without a lazy/loose-file option), so unlike
 # edge-front2's Flutter bundle there's no asset directory to copy - with
-# one exception, the mascot model below.
+# two exceptions: the mascot model and the home carousel artwork, both
+# proprietary and therefore shipped as files beside the binary.
 install -m 0755 "$BIN" "$STAGE/opt/violoop-edge-kiosk-qt/violoop_edge_kiosk_qt"
 
 # The mascot model is proprietary, so it is kept out of the GPL binary and
@@ -76,6 +78,10 @@ if [ "$(head -c 4 "$MODEL")" != "glTF" ]; then
   exit 1
 fi
 install -m 0644 "$MODEL" "$STAGE/opt/violoop-edge-kiosk-qt/assets/away/VIO_DesktopPet.glb"
+
+# Same rule for the home carousel artwork (assets/home/LICENSES.md).
+install -m 0644 "$APP_DIR"/assets/home/*.png \
+    "$STAGE/opt/violoop-edge-kiosk-qt/assets/home/"
 
 sed -e "s/Architecture: ARCH_PLACEHOLDER/Architecture: $ARCH/" \
     -e "s/Version: VERSION_PLACEHOLDER/Version: $VERSION/" \

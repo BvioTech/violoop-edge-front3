@@ -3,6 +3,26 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+namespace {
+// QNetworkReply::rawHeaderPairs() hands header names back lowercased
+// (confirmed on dev1: "x-saved", "x-capture-ms"), while the endpoints and
+// their docs name them X-Saved / X-Capture-Ms. Give QML the conventional
+// HTTP casing so consumers read the names HTTP prints, not an artifact of
+// the transport.
+QString canonicalHeaderName(const QByteArray &raw)
+{
+    const QString lower = QString::fromLatin1(raw).toLower();
+    QString name;
+    name.reserve(lower.size());
+    bool upper = true;
+    for (const QChar c : lower) {
+        name.append(upper ? c.toUpper() : c);
+        upper = c == QLatin1Char('-');
+    }
+    return name;
+}
+} // namespace
+
 RestClient::RestClient(QObject *parent, const QString &baseUrlOverride)
     : QObject(parent)
 {
@@ -64,7 +84,7 @@ void RestClient::send(const QString &path, const QByteArray &method, const QByte
         QVariantMap headers;
         const auto pairs = reply->rawHeaderPairs();
         for (const auto &pair : pairs)
-            headers.insert(QString::fromLatin1(pair.first), QString::fromUtf8(pair.second));
+            headers.insert(canonicalHeaderName(pair.first), QString::fromUtf8(pair.second));
 
         emit requestSucceeded(path, status, QString::fromUtf8(raw), raw.size(), headers);
     });

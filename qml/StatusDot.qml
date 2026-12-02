@@ -12,11 +12,11 @@ Rectangle {
     radius: width / 2
     color: {
         switch (state) {
-        case "ok": return "#4caf50"
-        case "warn": return "#ffb300"
-        case "error": return "#e53935"
-        case "pending": return "#9e9e9e"
-        default: return "#555555"
+        case "ok": return theme.colors.ok
+        case "warn": return theme.colors.warning
+        case "error": return theme.colors.err
+        case "pending": return theme.colors.neutral
+        default: return theme.colors.neutral
         }
     }
     border.color: Qt.darker(color, 1.3)

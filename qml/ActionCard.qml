@@ -11,19 +11,25 @@ Rectangle {
     // inline Connections/Timer helpers work, not just visual Items.
     default property alias contentChildren: contentCol.data
 
-    color: "#1b1b1b"
-    border.color: "#333333"
-    radius: 8
-    implicitHeight: contentCol.implicitHeight + 32
+    color: theme.colors.card
+    border.color: theme.colors.borderCard
+    radius: theme.radii.taskCard
+    implicitHeight: contentCol.implicitHeight + theme.spacing.lg * 2
 
     Column {
         id: contentCol
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 16
-        spacing: 8
+        anchors.margins: theme.spacing.lg
+        spacing: theme.spacing.md
 
-        Text { text: root.title; color: "white"; font.pixelSize: 34; font.bold: true }
+        Text {
+            text: root.title
+            color: theme.colors.text
+            font: theme.type.devCaption
+            width: parent.width
+            wrapMode: Text.WordWrap
+        }
     }
 }

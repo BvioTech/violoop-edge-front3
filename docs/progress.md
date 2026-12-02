@@ -510,3 +510,167 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
 离屏冒烟测试→构建 `.deb`→校验和→上传产物）全部跑通，`release` job
 按预期跳过（`workflow_dispatch` 触发不满足 `startsWith(github.ref,
 'refs/tags/v')` 条件，这是故意的，不是 bug）。
+
+## 2026-12-02：设计基准改为 edge-front2，先落地 token 与共享组件
+
+设计师重新确认设计后，设计基准从"无设计稿、业务逻辑对齐即可"改成
+**edge-front2 的既有设计**。用户确认分阶段推进，本轮只做设计系统和共享
+组件，首页与其余业务页留到后面（见 `docs/design-system.md`）。
+
+- 新增 `qml/DesignTokens.qml`：`AppColors` / `AppSpacing` / `AppTheme`
+  的 textTheme 逐项搬过来，页面不再需要写死颜色和字号。它由 `main.cpp`
+  启动时创建一次，以 `theme` context property 注入（不是 QML 单例，原因
+  见下面的验证记录）。
+- 新增共享组件：`AppHeader`（对应 `AppStatusHeader`，112px、40/24/40/20
+  内边距、44px 图标间距、完整的 WiFi/云/HDMI/次输入/USB/配对口状态色
+  规则）、`StatusGlyph`（Material Icons 在 Qt 没有，改用 Canvas 画六个
+  字形）、`DevicePill`、`PillButton`、`GlowTab`、`TaskCard`、
+  `DatePill`、`CornerTag`、`HiddenTapTarget`、`ArcGlowBackdrop`。
+- `StatusStore` 增加 `GET /status/client` 的 `deviceName`（设备胶囊用），
+  并在 `/status/hdmi` 的 `inputs[]` 里补 `bridge`/`isUsbcDp`（VLA11 的
+  USB-C DP 图标要和普通输入区分）。
+- `AppShell.qml` 换成 `theme.colors.background` + `AppHeader`，删掉原来的
+  64px `StatusHeader.qml`；`main.cpp` 的全局字体族改成和 front2 一样的
+  `Noto Sans CJK SC → DejaVu Sans → Noto Sans Kannada → Noto Color Emoji`。
+- 开发菜单新增"设计系统"页（`DevDesignPage.qml`），是 token 与组件的
+  画廊，不接业务，给真机和截图核对用。
+- **验证**：dev1 上编译通过、`ctest` 2/2、离屏 8 秒无 QML 错误，
+  `SIGUSR1` 截图确认头部/字阶/按钮/任务卡/字形/设备胶囊/光晕都正常。
+- **部署踩坑**：按第一版（QML 单例）部署到 dev1 后，真机截图里整个
+  header 消失。原因是 qmlcachegen 的 AOT 编译把同模块的 QML 单例解析成
+  了类型壳，所有 token 读取都是 `undefined`；解释执行的离屏测试和增量
+  构建的 `build/` 恰好都绕过了这条路径，所以没暴露。改成
+  `main.cpp` 创建对象 + `theme` context property（运行时解析，和
+  `nav`/`statusStore` 同机制）后重新打包部署，真机 header 和设计系统页
+  都正常（48–51 fps），临时用 systemd drop-in 打开 `DevDesignPage.qml`
+  验证后已删除并恢复主页。
+- **尚未做**：页面正文逐页换字阶（现在仍以全局 54px 为基准）、
+  plan/calendar/commitment/voice/通知层，以及主页左右滑/语音 CTA 的接线
+  （目标页还没有）。
+
+## 2026-12-02（下午）：主页按 edge-front2 布局重排
+
+`qml/HomePage.qml` 从"全屏 3D 吉祥物 + 开发按钮"改成 front2 的首页结构：
+
+- **内容**：32px 页边距的滚动 feed。160px 时钟 + 80px 秒（12h/24h 跟
+  `/settings/display`，来自新的 `src/HomeStore`）；6 页轮播，每页按
+  1100×446 比例、42px 圆角 + `borderSubtle` 细边；下面是建议卡（
+  `/suggestion/list`）和日程卡（`/agenda/list`），有数据才显示，投影规则
+  与 front2 的 `HomeStore.nextTasks` 一致（已执行的一次性任务剔除、
+  upcoming 按时间升序、没有 upcoming 时退回全量）。
+- **3D 吉祥物**：放在 front2 的 220×220 机器人位（top 12 / right 24），
+  相机改为 4.00 / 0.92 / -3°，主视角的 `showFloor` 关掉、背景透明，
+  因为原地板 shader 在近距取景下会铺满整个槽、显出方块；留出的余量也是
+  给会移动的 clip（工作台那段会走到桌子前）用的。点七个区仍然触发
+  `MascotDirector`，1.5 秒内五连击进开发菜单（替换原来的显式"开发"按钮）。
+- **轮播素材**：`assets/home/card_task.png`、`card_case.png` 从 front2 搬来，
+  是专有素材：不进 GPL 二进制，`main.cpp` 以文件 URL 交给 QML，构建时拷到
+  可执行文件旁，deb 里装在 `/opt/.../assets/home/`（改动见 `CMakeLists.txt`、
+  `scripts/build-deb.sh`、`packaging/debian/copyright`、`assets/home/LICENSES.md`）。
+- **PerfOverlay**：不再常驻，只在 `perfRecorder.file` 非空（SIGUSR2 记录中）
+  时显示；它的一秒 Timer 仍然负责给 perfRecorder 供数。
+
+**真机验证（dev1）**：
+
+- 离屏 8 秒无 QML 错误；`ctest` 2/2。
+- 修了三处只有真机才看得到的问题：地板在 220 槽里显成方块（`showFloor`
+  关掉）、`lineHeight: 1.0` 是比例模式不改变 `implicitHeight`（时钟行改成
+  固定 160px 高）、相机太近会裁掉会走动的 clip（后拉到 4.00）。
+- 端到端任务卡：用本机 RPC `agenda.create` 建了一条临时日程，5 秒内主屏幕
+  出现 "Home card check / Scheduled tasks / Today 23:59 / START SOON"，
+  随后 `agenda.delete` 删除，`/agenda/list` 回到空，主页卡片消失。
+- 性能：`SIGUSR2` 记录 9 秒（`idle.sleep`），54.6–59.1 fps，CPU 17–21%，
+  GPU 32–40%，SoC 45–46°C，RSS ≈ 370 MB。
+- **没接**：左右滑进 plan/calendar、纵向滑进 commitment/away、语音 CTA；
+  这些页还不存在，等它们落地后再接，避免假入口。
+
+## 2026-12-02（下午二）：开发菜单/工厂测试/调试/版本升级统一到设计系统
+
+四块开发工具页从 Qt 默认控件换成设计系统组件：
+
+- 新增 `DevPage`（front2 DevScaffold 的等价壳层：2× 返回按钮、80px 标题、
+  右侧动作区、可选 verdict pill）、`DevButton`（`PillButton` 的 2× 版本）、
+  `DevSlider`（tokens 着色的滑块）、`NavCard`（标题+描述+状态点+chevron）、
+  `StatusPill`（通过/不通过/待测）。`DesignTokens` 增加开发页 2× 字阶
+  （`devTitle` 80、`devBody` 36、`devCaption` 36、`devBodySmall` 32、
+  `devLabel` 48）。
+- 开发菜单：标题 + 四张入口卡（工厂测试/调试/版本与更新/设计系统），
+  描述文案取自 front2 的中文 l10n。
+- 工厂测试：列表页改成"通过/不通过/待测/共"摘要 + 每项一张带 verdict
+  圆点的 NavCard，重置全部/压力测试放到头部动作区；`TestPageFrame`
+  统一成 DevPage + 描述 + 内容区 + 等宽的"不通过 / 通过"配色按钮
+  （front2 `_PassFailBar` 的布局），19 个子页的按钮全部换成 `DevButton`、
+  颜色改读 tokens、正文统一到 32px。
+- 调试：DevPage + ActionCard + DevButton + DevSlider（音量）；触摸诊断、
+  WiFi 配置、WifiScanList 一并换壳，WiFi 输入框也用了 tokens 背景/字号。
+- 版本与更新：DevPage + 刷新/立即升级动作 + ActionCard，业务逻辑
+  （UpgradeStore 的轮询/推送/失速规则）未动。
+- **验证**：26 个开发页逐个离屏加载，0 个 QML 错误；dev1 上重新打包部署，
+  真机截图确认开发菜单与工厂测试列表；临时 `EDGE_KIOSK_OPEN_PAGE`
+  drop-in 已删除，服务恢复主页。
+- **尚未做**：工厂测试列表的逐项描述（front2 的 `testNavDesc*` 文案还没
+  搬）、其余产品页仍是 54px 全局字号。
+
+### 2026-12-02：音频播放测试记录判定时自动停止播放
+
+`TestPageFrame` 新增 `verdictRecorded(string verdict)` 信号，在记录通过/
+不通过之后、`goToNext()` 之前发出。`TestAudioPage` 接这个信号
+`POST /audio/factory-test/stop`——播放是设备侧 `aplay` 在循环，不主动停
+会一直循环到下一页。
+
+验证：用 `/tmp` 探针页（`import EdgeFrontQt`，实例化 `TestAudioPage` 后
+`page.verdictRecorded("passed")`）在 dev1 离屏跑，后端确实收到
+`/audio/factory-test/stop` 并回 `{"ok":false,"error":"nothing is playing"}`
+（探针时没有在播放），说明信号到自动停止的链路是通的。
+
+### 2026-12-02：录音回放测试修复（响应头大小写）
+
+现象：录放回声测试只显示"录音完成"，从不回放。
+
+根因：`QNetworkReply::rawHeaderPairs()` 返回的头名是**全小写**
+（`x-saved`、`x-capture-ms`），而页面按 `headers["X-Saved"]` 取，拿到
+`undefined`，于是 `lastSavedPath` 为空、不触发 `play-file`。curl 和后端
+本身都正常（capture 返回 `X-Saved: /var/lib/violoop/audio-test.wav`），
+只有 Qt 侧读不到。
+
+修复：`RestClient` 在把响应头交给 QML 前统一规范成 HTTP 习惯的大小写
+（`X-Saved`、`X-Capture-Ms`），并在 `TestAudioEchoPage` 里补了回放成功/
+失败的状态显示；判定通过/不通过时也走 `verdictRecorded` 自动 stop。
+
+验证：探针页实例化 `TestAudioEchoPage` 后发 `capture?ms=3000`，拿到
+`lastSavedPath=/var/lib/violoop/audio-test.wav`、`statusText=回放中:
+/var/lib/violoop/audio-test.wav`。dev1 已重新打包部署。
+
+### 2026-12-02：移除 USB-A 测试
+
+按用户要求删掉工厂测试里的 USB-A（id `usb`）：
+
+- `TestDefinitions.js` 的列表项、`TestVerdictStore` 的 id、
+  `qml/TestUsbPage.qml` 和 `CMakeLists.txt` 里的 QML 清单一起删除。
+- 列表和汇总从 19 项变成 18 项（`通过 0 / 不通过 0 / 待测 18 / 共 18`），
+  `POST /factory-test/data` 的快照也不再包含 `usb` 槽。
+- `TestVerdictStore.h` 的注释记录了这是有意偏离 front2 的 19 段 shape：
+  外部 QA 工具如果还按 19 段校验，需要同步删掉 `usb`。
+
+验证：离屏打开 `TestLandingPage`，汇总显示 18/18，没有 QML 错误或
+`unknown test id` 告警；dev1 已重新打包部署。
+
+### 2026-12-02：显示测试全屏色块/灰阶 + 灯效逐珠测试
+
+**显示测试**：之前色块只画在页面内容区里，也没有灰阶。现在帧序列和
+front2 一致：黑 → 白 → 红 → 绿 → 蓝 → 16 级灰阶，点击切换，最后一击退出。
+全屏由 `AppShell.qml` 里新增的 `ScreenOverlay` 层负责（C++ 对象
+`src/ScreenOverlay.{h,cpp}`，位于 `rotatedRoot` 内、z 在页面之上），所以
+它同时盖住顶部状态栏，并且跟随面板的 -90° 旋转。最初用 QtQuick.Controls
+的 Popup 挂在窗口 Overlay 上，虽然也能盖满全屏，但不在旋转坐标系里，灰阶
+条带会横竖颠倒，已弃用。
+
+**灯效测试**：`solid` 改成 front2 的逐灯珠 `POST /light/factory-test/pixel`
+（`{index, color:[r,g,b], holdMs:0}`），页面是"关闭灯带 + 红/绿/蓝 × 1/2/3
+号灯珠"的 3×3 按钮，并显示后端回包。`holdMs: 0` 让颜色保持到下一个命令，
+避免自动模式把刚点亮的灯珠切走；离开页面时自动 `off`，不让保持态留在设备上。
+
+验证：红色帧全屏 1240×1080、无 header；灰阶是 16 条水平条带、方向正确；
+`pixel` 请求返回 `{"ok":true,...}`，灯效页 3×3 按钮布局正常；dev1 已重新
+打包部署。**物理 LED 是否点亮无法远程观察**，但接口和 ambilightd 命令都已
+经到达（daemon 不逐条记命令日志）。

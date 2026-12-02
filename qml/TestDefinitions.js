@@ -8,7 +8,8 @@
 // `llmOnly` sections only render once TestVerdictStore has added them
 // (see setLlmModelVisible(), gated on boardProfile === 'VLA11').
 //
-// `usbInput` deliberately has no entry here - edge-front2 implements that
+// `usb` (USB-A) was removed from the list on request (2026-12-02): its page
+// and verdict id are gone too. `usbInput` deliberately has no entry here - edge-front2 implements that
 // page but excludes it from the menu/summary (its own comment: "已停用：
 // 不进入汇总"); this app matches that by routing to
 // TestUsbInputPage.qml only via a direct nav.push() call, never listed
@@ -29,7 +30,6 @@ var items = [
     { id: "wifi", title: "WiFi", page: "TestWifiPage.qml" },
     { id: "bluetooth", title: "蓝牙", page: "TestBluetoothPage.qml" },
     { id: "power", title: "电源", page: "TestPowerPage.qml" },
-    { id: "usb", title: "USB-A", page: "TestUsbPage.qml" },
     { id: "hdmi", title: "HDMI", page: "TestHdmiPage.qml" },
     { id: "computeCard", title: "算力卡", page: "TestComputeCardPage.qml" },
     { id: "llmModel", title: "LLM 模型", page: "TestLlmModelPage.qml", llmOnly: true },

@@ -11,8 +11,8 @@ TestPageFrame {
 
     Rectangle {
         anchors.fill: parent
-        color: "#1a1a1a"
-        border.color: "#333333"
+        color: theme.colors.card
+        border.color: theme.colors.border
 
         MultiPointTouchArea {
             id: touchArea
@@ -35,7 +35,7 @@ TestPageFrame {
                 width: 40
                 height: 40
                 radius: 20
-                color: "#4caf50"
+                color: theme.colors.ok
                 opacity: 0.8
             }
         }

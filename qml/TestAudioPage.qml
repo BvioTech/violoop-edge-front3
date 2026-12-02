@@ -33,31 +33,36 @@ TestPageFrame {
     }
     Component.onCompleted: restClient.get("/audio/factory-test/files")
 
+    // Playback is device-side and keeps looping after the operator has
+    // judged it; stop it as soon as either verdict is recorded, before the
+    // footer advances to the next test.
+    onVerdictRecorded: restClient.postJson("/audio/factory-test/stop", "{}")
+
     Column {
         width: parent.width
         spacing: 12
         Flow {
             width: parent.width
             spacing: 12
-            Button { text: "刷新列表"; onClicked: restClient.get("/audio/factory-test/files") }
-            Button {
+            DevButton { text: "刷新列表"; onClicked: restClient.get("/audio/factory-test/files") }
+            DevButton {
                 text: "安装测试音频包"
                 onClicked: restClient.postJson("/audio/factory-test/install", "{}")
             }
-            Button {
+            DevButton {
                 text: "停止播放"
                 onClicked: restClient.postJson("/audio/factory-test/stop", "{}")
             }
         }
         Repeater {
             model: files
-            delegate: Button {
+            delegate: DevButton {
                 text: "循环播放: " + modelData.name
                 onClicked: restClient.postJson(
                     "/audio/factory-test/play-file",
                     JSON.stringify({path: modelData.path, loop: true}))
             }
         }
-        Text { color: "#bbbbbb"; font.pixelSize: 24; wrapMode: Text.WordWrap; width: 500; text: resultText }
+        Text { color: theme.colors.textMuted; font.pixelSize: 32; wrapMode: Text.WordWrap; width: 500; text: resultText }
     }
 }

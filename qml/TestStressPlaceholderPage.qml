@@ -16,17 +16,17 @@ Item {
         spacing: 16
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            color: "#999999"
+            color: theme.colors.textMuted
             font.pixelSize: 32
             text: "压力测试 / 老化测试 — 占位，未实现"
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            color: "#666666"
-            font.pixelSize: 24
+            color: theme.colors.neutral
+            font.pixelSize: 32
             text: "对应 edge-front2 的 /stress 页面，本轮范围未覆盖"
         }
-        Button {
+        DevButton {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "< 返回"
             onClicked: nav.pop()

@@ -30,13 +30,13 @@ TestPageFrame {
 
     Column {
         spacing: 16
-        Button {
+        DevButton {
             text: "探测"
             onClicked: {
                 resultText = "探测中..."
                 restClient.postJson("/usb-input/factory-test/probe", "{}")
             }
         }
-        Text { color: "white"; font.pixelSize: 24; wrapMode: Text.WordWrap; width: 600; text: resultText }
+        Text { color: theme.colors.text; font.pixelSize: 32; wrapMode: Text.WordWrap; width: 600; text: resultText }
     }
 }

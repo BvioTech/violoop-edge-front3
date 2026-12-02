@@ -1,45 +1,51 @@
 import QtQuick
 
 // Renders a wifi scan result list, agnostic to which REST call populated
-// it - test/WifiTestPage.qml uses `POST /wifi/factory-test/scan`
-// (judged against reference SSID), debug/DebugWifiPage.qml uses the
-// general `GET /wifi/scan` (tap-to-fill into a connect form). Both just
-// set `items` to the parsed JSON array and handle `itemClicked`.
+// it - TestWifiPage uses `POST /wifi/factory-test/scan` (judged against a
+// reference SSID), DebugWifiPage uses `GET /wifi/scan` (tap-to-fill into
+// the connect form). Both just set `items` and handle `itemClicked`.
 Column {
     id: root
+
     property var items: []
     signal itemClicked(var item)
-    spacing: 4
+    spacing: theme.spacing.sm
 
     Repeater {
         model: root.items
         delegate: Rectangle {
             width: root.width
-            height: 60 // bumped for the larger content font (see AppShell.qml's app-wide button font; this row's own text sizes grew alongside it)
-            color: "#202020"
-            border.color: "#3a3a3a"
+            height: 88
+            color: theme.colors.card
+            border.width: 1
+            border.color: theme.colors.border
+            radius: theme.radii.button
 
             Row {
                 anchors.fill: parent
-                anchors.margins: 8
-                spacing: 16
+                anchors.margins: theme.spacing.md
+                spacing: theme.spacing.md
+
                 Text {
+                    anchors.verticalCenter: parent.verticalCenter
                     text: modelData.ssid !== undefined ? modelData.ssid : "(hidden)"
-                    color: "white"
-                    font.pixelSize: 28
-                    width: 320
+                    color: theme.colors.text
+                    font: theme.type.devBodySmall
+                    width: 360
                     elide: Text.ElideRight
                 }
                 Text {
+                    anchors.verticalCenter: parent.verticalCenter
                     text: modelData.signal !== undefined ? (modelData.signal + "%")
                         : modelData.rssi !== undefined ? (modelData.rssi + " dBm") : ""
-                    color: "#9e9e9e"
-                    font.pixelSize: 24
+                    color: theme.colors.textMuted
+                    font: theme.type.devBodySmall
                 }
                 Text {
+                    anchors.verticalCenter: parent.verticalCenter
                     text: modelData.security !== undefined ? modelData.security : ""
-                    color: "#9e9e9e"
-                    font.pixelSize: 24
+                    color: theme.colors.textMuted
+                    font: theme.type.devBodySmall
                 }
             }
 

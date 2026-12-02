@@ -4,7 +4,7 @@ import QtQuick.Controls
 // Root window: physical-panel rotation (same convention as both spikes -
 // see ../demos/qt3d-spike/primitive_test.qml and
 // ../demos/ui-interface-spike/combined.qml, real-machine-confirmed in the
-// latter's validation item A), a persistent StatusHeader, the home page,
+// latter's validation item A), the persistent AppHeader, the home page,
 // and a `Loader` driven by `nav.currentPage` (src/NavController.h/.cpp)
 // for every other page.
 //
@@ -30,7 +30,7 @@ ApplicationWindow {
     width: 1080
     height: 1240
     visible: true
-    color: "#121212"
+    color: theme.colors.background
     title: "violoop-edge-kiosk-qt"
 
     // Base font for the whole app, matching the "开发菜单" home button's
@@ -77,20 +77,17 @@ ApplicationWindow {
             id: col
             anchors.fill: parent
 
-            Rectangle {
+            // edge-front2's shared header band: 112 px, status glyphs on the
+            // left (AppHeader/StatusGlyph), device pill on the right, over
+            // the page background - not a separate darker strip.
+            AppHeader {
+                id: header
                 width: parent.width
-                height: 64
-                color: "#1a1a1a"
-                StatusHeader {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: 16
-                }
             }
 
             Item {
                 width: parent.width
-                height: parent.height - 64
+                height: parent.height - header.height
 
                 // The home page is the bottom of nav's stack (depth 1). It
                 // is created once and only hidden while another page is
@@ -116,6 +113,44 @@ ApplicationWindow {
                             console.error("AppShell: FAILED to load", source)
                     }
                 }
+            }
+        }
+
+        // Window-level full-screen test overlay (display colour / grayscale
+        // sweep). It lives inside rotatedRoot, unlike a Controls Popup, so it
+        // shares the panel rotation - and covers the header band too.
+        Item {
+            id: fullscreenOverlay
+            anchors.fill: parent
+            visible: screenOverlay.visible
+            z: 1000
+
+            Rectangle {
+                anchors.fill: parent
+                visible: !screenOverlay.grayscale
+                color: screenOverlay.color
+            }
+
+            Column {
+                anchors.fill: parent
+                visible: screenOverlay.grayscale
+
+                Repeater {
+                    model: 16
+                    delegate: Rectangle {
+                        width: parent.width
+                        height: parent.height / 16
+                        color: {
+                            const v = Math.round(index * 255 / 15)
+                            return Qt.rgba(v / 255, v / 255, v / 255, 1)
+                        }
+                    }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: screenOverlay.tap()
             }
         }
     }

@@ -37,16 +37,31 @@ View3D {
 
     // The camera: 35 degrees of vertical field of view, at
     // (0, 1.10, 5.10), pitched -5.7 degrees, the model facing it
-    // squarely. Fixed. It is the camera the designer first set this model
-    // up for (qt/VioPreview.qml in their 2026-11-13 package).
+    // squarely. Those are the designer's numbers (qt/VioPreview.qml in
+    // their 2026-11-13 package) and the defaults here. HomePage.qml's
+    // 220 px mascot slot overrides them (closer, lower) so the model fills
+    // the slot instead of sitting in the middle of a full-screen view -
+    // the same numbers would otherwise shrink it to a thumbnail.
     //
     // Their later previews (2026-11-15, 2026-11-17) move it in to
     // (0, 1.04, 3.85), backing off to 4.11 for the "working" clip, and
     // shift the picture down a little. Not followed: the character
     // covering that much more of the screen costs a quarter of the frame
     // rate (dev1, 2026-11-17: idle.default 39 fps against 56).
-    readonly property vector3d cameraPosition: Qt.vector3d(0, 1.10, 5.10)
-    readonly property real cameraPitch: -5.7
+    property real cameraDistance: 5.10
+    property real cameraHeight: 1.10
+    property real cameraPitch: -5.7
+    readonly property vector3d cameraPosition: Qt.vector3d(0, cameraHeight, cameraDistance)
+
+    // The home slot sits on the page's near-black background, not on its
+    // own full-screen black field: draw the view with transparency there so
+    // the 220 px rectangle does not read as a slightly different square.
+    property bool transparentBackground: false
+
+    // The floor is scaled for the full-screen composition; in the home's
+    // 220 px slot it would cover most of the view with its own dark glow and
+    // read as a square. The slot turns it off and keeps just the character.
+    property bool showFloor: true
 
     // The model to show. A property so that a different file can be put
     // in without editing the loader (the user-supplied-model feature in
@@ -329,7 +344,8 @@ View3D {
 
     environment: SceneEnvironment {
         clearColor: "#000000"
-        backgroundMode: SceneEnvironment.Color
+        backgroundMode: scene.transparentBackground
+                        ? SceneEnvironment.Transparent : SceneEnvironment.Color
         antialiasingMode: SceneEnvironment.MSAA
         antialiasingQuality: SceneEnvironment.High
         // What the dark metal shell, the glossy hands and the props
@@ -394,6 +410,7 @@ View3D {
     // shadow is drawn where motionRoot says the character is, wider and
     // fainter the higher it floats.
     Model {
+        visible: scene.showFloor
         source: "#Rectangle"
         y: -0.009
         eulerRotation.x: -90

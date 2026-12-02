@@ -1,42 +1,39 @@
 import QtQuick
-import QtQuick.Controls
 
-// Equivalent of edge-front2's lib/pages/dev/dev_menu_page.dart entry list
-// (only the three routes this pass implements - `/stress` is a separate
-// placeholder route reachable from TestLandingPage, not from here, same
-// as upstream where it's not in the dev menu either... actually upstream
-// DOES list /stress here too; kept out of this menu deliberately since
-// this pass only stubs it - see TestStressPlaceholderPage.qml).
-Item {
-    id: root
+// Developer launcher for the otherwise-unreachable pages, styled after
+// edge-front2's dev_menu_page.dart: DevScaffold with a list of launcher
+// cards (title, one-line description, chevron).
+DevPage {
+    title: "开发者入口"
+    onBack: nav.pop()
 
     Column {
-        anchors.centerIn: parent
-        spacing: 16
+        anchors.fill: parent
+        spacing: theme.spacing.lg
 
-        Button {
-            width: 480
-            height: 150
-            text: "工厂测试"
+        NavCard {
+            width: parent.width
+            title: "工厂测试"
+            description: "逐项硬件自检：PING / 采集 / NPU / 灯条 / 风扇 等"
             onClicked: nav.push("TestLandingPage.qml")
         }
-        Button {
-            width: 480
-            height: 150
-            text: "调试"
+        NavCard {
+            width: parent.width
+            title: "调试"
+            description: "设备状态、授权、SSH、触摸调试与 WiFi 配网"
             onClicked: nav.push("DebugPage.qml")
         }
-        Button {
-            width: 480
-            height: 150
-            text: "版本和升级"
+        NavCard {
+            width: parent.width
+            title: "版本与更新"
+            description: "查看版本信息并触发 OTA 升级"
             onClicked: nav.push("VersionPage.qml")
         }
-        Button {
-            width: 480
-            height: 150
-            text: "< 返回主页"
-            onClicked: nav.pop()
+        NavCard {
+            width: parent.width
+            title: "设计系统"
+            description: "设计 token 与共享组件画廊，仅供开发/设计核对"
+            onClicked: nav.push("DevDesignPage.qml")
         }
     }
 }

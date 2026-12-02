@@ -5,16 +5,19 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QtQml>
 
 #include "src/ClipPlayer.h"
+#include "src/HomeStore.h"
 #include "src/JournalLog.h"
 #include "src/MascotDirector.h"
 #include "src/MascotInputs.h"
 #include "src/NavController.h"
 #include "src/PerfRecorder.h"
 #include "src/RestClient.h"
+#include "src/ScreenOverlay.h"
 #include "src/Screenshot.h"
 #include "src/SseClient.h"
 #include "src/StatusStore.h"
@@ -32,13 +35,19 @@ int main(int argc, char *argv[])
 
     QGuiApplication app(argc, argv);
 
-    // Ask for the same font family whichever way the app reaches the
-    // screen. Left alone, the wayland plugin's default is "Sans Serif"
-    // (Noto Sans on the device) but eglfs's is DejaVu, which is wider and
-    // would shift every page's layout. "Sans Serif" keeps what the pages
-    // were laid out with under weston.
+    // The same family/fallback chain edge-front2's AppTheme asks for:
+    // Noto Sans CJK SC for the CJK copy, DejaVu Sans for the geometric
+    // glyphs Noto CJK lacks, Kannada for that script, emoji last. Left
+    // alone, the wayland plugin's default is "Sans Serif" (Noto Sans) but
+    // eglfs's is DejaVu, which is wider and would shift every page's
+    // layout - so set the list explicitly, the way the Flutter app does.
     QFont font = app.font();
-    font.setFamily(QStringLiteral("Sans Serif"));
+    font.setFamilies({
+        QStringLiteral("Noto Sans CJK SC"),
+        QStringLiteral("DejaVu Sans"),
+        QStringLiteral("Noto Sans Kannada"),
+        QStringLiteral("Noto Color Emoji"),
+    });
     app.setFont(font);
 
     // Instantiated by qml/MascotScene.qml, one per loaded model.
@@ -50,6 +59,24 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
 
+    // The design tokens (colors / spacing / radii / type ramp, ported from
+    // edge-front2) are one QML object created here and handed to QML as the
+    // `theme` context property. Deliberately not a QML singleton: on the
+    // device, qmlcachegen's compiled code resolved a same-module singleton
+    // to its type, so every `Theme.colors.*` read was undefined while the
+    // interpreted build (and the desktop smoke run) looked fine. Context
+    // properties are resolved at run time and are how nav/statusStore
+    // already reach QML.
+    QQmlComponent tokensComponent(
+        &engine, QUrl(QStringLiteral("qrc:/EdgeFrontQt/qml/DesignTokens.qml")));
+    if (QObject *tokens = tokensComponent.create()) {
+        tokens->setParent(&engine);
+        engine.rootContext()->setContextProperty(QStringLiteral("theme"), tokens);
+    } else {
+        qWarning() << "main: cannot create the design tokens:"
+                   << tokensComponent.errorString();
+    }
+
     auto *rest = new RestClient(&engine);
     // violoop-edge-llm is a separate same-machine service (:8000, not
     // proxied by violoop-edge) - see CLAUDE.md's note in edge-front2 and
@@ -59,9 +86,11 @@ int main(int argc, char *argv[])
         llmBaseEnv.isEmpty() ? "http://127.0.0.1:8000" : llmBaseEnv));
     auto *sse = new SseClient(&engine);
     auto *status = new StatusStore(rest, &engine);
+    auto *home = new HomeStore(rest, &engine);
     auto *testVerdicts = new TestVerdictStore(rest, &engine);
     auto *upgrade = new UpgradeStore(rest, sse, &engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
+    auto *screenOverlay = new ScreenOverlay(&engine);
     auto *systemStats = new SystemStats(&engine);
     auto *perfRecorder = new PerfRecorder(systemStats, &engine);
     // Decides which clip the home page's mascot plays, see
@@ -106,10 +135,12 @@ int main(int argc, char *argv[])
         perfRecorder->start();
 
     engine.rootContext()->setContextProperty("nav", nav);
+    engine.rootContext()->setContextProperty("screenOverlay", screenOverlay);
     engine.rootContext()->setContextProperty("restClient", rest);
     engine.rootContext()->setContextProperty("llmRestClient", llmRest);
     engine.rootContext()->setContextProperty("sseClient", sse);
     engine.rootContext()->setContextProperty("statusStore", status);
+    engine.rootContext()->setContextProperty("homeStore", home);
     engine.rootContext()->setContextProperty("testVerdictStore", testVerdicts);
     engine.rootContext()->setContextProperty("upgradeStore", upgrade);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
@@ -123,6 +154,19 @@ int main(int argc, char *argv[])
     if (!QFile::exists(mascotModelPath))
         qWarning() << "main: the mascot model is missing:" << mascotModelPath;
     engine.rootContext()->setContextProperty("mascotModelUrl", QUrl::fromLocalFile(mascotModelPath));
+
+    // Home carousel artwork: proprietary, so files beside the executable
+    // rather than resources in the GPL binary - same rule as the model.
+    const QString homeArtDir =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/assets/home/");
+    const QString cardTaskPath = homeArtDir + QStringLiteral("card_task.png");
+    const QString cardCasePath = homeArtDir + QStringLiteral("card_case.png");
+    for (const QString &path : {cardTaskPath, cardCasePath}) {
+        if (!QFile::exists(path))
+            qWarning() << "main: home artwork is missing:" << path;
+    }
+    engine.rootContext()->setContextProperty("homeCardTaskUrl", QUrl::fromLocalFile(cardTaskPath));
+    engine.rootContext()->setContextProperty("homeCardCaseUrl", QUrl::fromLocalFile(cardCasePath));
 
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed,
@@ -143,6 +187,7 @@ int main(int argc, char *argv[])
     // poller for the whole process, not re-created per page.
     sse->start();
     status->start();
+    home->start();
 
     return app.exec();
 }

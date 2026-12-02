@@ -30,13 +30,13 @@ TestPageFrame {
 
     Column {
         spacing: 16
-        Button {
+        DevButton {
             text: "运行电源检查"
             onClicked: {
                 resultText = "运行中..."
                 restClient.postJson("/power/factory-test/check", "{}")
             }
         }
-        Text { color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap; width: 600; text: resultText }
+        Text { color: theme.colors.text; font.pixelSize: 32; wrapMode: Text.WordWrap; width: 600; text: resultText }
     }
 }

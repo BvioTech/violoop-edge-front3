@@ -19,6 +19,8 @@ class RestClient;
 //   GET /status/hdmi         {"connected":bool,"inputs":[{"id","label","primary","connected"},...]}
 //   GET /status/hardware     {"usbHost":{"connected":bool},"pairingSerial":{"open":bool},...}
 //   GET /status/system       {..."boardProfile":"VLA11"|...}
+//   GET /status/client       {"clientId","name","pubkey"} - name is the
+//                            header's device pill label
 class StatusStore : public QObject
 {
     Q_OBJECT
@@ -40,6 +42,12 @@ class StatusStore : public QObject
 
     Q_PROPERTY(QString boardProfile READ boardProfile NOTIFY systemChanged)
     Q_PROPERTY(QString deviceSn READ deviceSn NOTIFY systemChanged)
+
+    // Human-readable device label from `GET /status/client` (cloud
+    // deviceName when set, hostname otherwise), same source as edge-front2's
+    // StatusStore.deviceName. Empty until the first successful poll, and when
+    // the backend omits a name; the header falls back to "Violoop ai".
+    Q_PROPERTY(QString deviceName READ deviceName NOTIFY clientChanged)
 
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
 
@@ -68,6 +76,7 @@ public:
 
     QString boardProfile() const { return m_boardProfile; }
     QString deviceSn() const { return m_deviceSn; }
+    QString deviceName() const { return m_deviceName; }
 
     bool ready() const;
 
@@ -77,6 +86,7 @@ signals:
     void hdmiChanged();
     void hardwareChanged();
     void systemChanged();
+    void clientChanged();
     void readyChanged();
 
 private:
@@ -109,5 +119,6 @@ private:
 
     QString m_boardProfile;
     QString m_deviceSn;
+    QString m_deviceName;
     bool m_systemKnown = false;
 };

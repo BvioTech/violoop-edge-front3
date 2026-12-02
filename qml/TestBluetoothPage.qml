@@ -37,20 +37,20 @@ TestPageFrame {
         spacing: 12
         Row {
             spacing: 12
-            Button {
+            DevButton {
                 text: "扫描 (8 秒)"
                 onClicked: {
                     summaryText = "扫描中..."
                     restClient.postJson("/bluetooth/factory-test/scan", "{}")
                 }
             }
-            Text { color: "white"; font.pixelSize: 26; anchors.verticalCenter: parent.verticalCenter; text: summaryText }
+            Text { color: theme.colors.text; font.pixelSize: 32; anchors.verticalCenter: parent.verticalCenter; text: summaryText }
         }
         Repeater {
             model: devices
             delegate: Text {
-                color: "#cccccc"
-                font.pixelSize: 24
+                color: theme.colors.textMuted
+                font.pixelSize: 32
                 text: modelData.name + " (" + modelData.address + ") rssi=" + modelData.rssi
             }
         }
