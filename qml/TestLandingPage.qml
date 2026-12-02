@@ -42,7 +42,8 @@ Item {
                     // support anchors on its children at all ("Flow will
                     // not function" warning, caught offline before this
                     // reached the kiosk). Minor top-alignment vs the
-                    // buttons is an acceptable look for this non-1:1 page.
+                    // buttons is an acceptable look for a page that has not
+                    // been rebuilt against the design system yet.
                     topPadding: 12
                 }
                 Button { text: "重置全部"; onClicked: testVerdictStore.reset() }

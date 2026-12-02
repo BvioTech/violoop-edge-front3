@@ -12,6 +12,7 @@ const QString kConnectivityPath = QStringLiteral("/status/connectivity");
 const QString kHdmiPath = QStringLiteral("/status/hdmi");
 const QString kHardwarePath = QStringLiteral("/status/hardware");
 const QString kSystemPath = QStringLiteral("/status/system");
+const QString kClientPath = QStringLiteral("/status/client");
 }
 
 StatusStore::StatusStore(RestClient *rest, QObject *parent)
@@ -21,13 +22,13 @@ StatusStore::StatusStore(RestClient *rest, QObject *parent)
     connect(m_rest, &RestClient::requestSucceeded, this,
             [this](const QString &path, int statusCode, const QString &body, qint64, const QVariantMap &) {
                 if (path == kWifiPath || path == kConnectivityPath || path == kHdmiPath
-                    || path == kHardwarePath || path == kSystemPath)
+                    || path == kHardwarePath || path == kSystemPath || path == kClientPath)
                     onSucceeded(path, statusCode, body);
             });
     connect(m_rest, &RestClient::requestFailed, this,
             [this](const QString &path, const QString &errorString) {
                 if (path == kWifiPath || path == kConnectivityPath || path == kHdmiPath
-                    || path == kHardwarePath || path == kSystemPath)
+                    || path == kHardwarePath || path == kSystemPath || path == kClientPath)
                     onFailed(path, errorString);
             });
 
@@ -51,6 +52,7 @@ void StatusStore::refreshAll()
     m_rest->get(kHdmiPath);
     m_rest->get(kHardwarePath);
     m_rest->get(kSystemPath);
+    m_rest->get(kClientPath);
 }
 
 bool StatusStore::ready() const
@@ -90,6 +92,12 @@ void StatusStore::onSucceeded(const QString &path, int statusCode, const QString
             m["label"] = i.value("label").toString();
             m["primary"] = i.value("primary").toBool();
             m["connected"] = i.value("connected").toBool();
+            // The UI distinguishes the VLA11 USB-C DP input from a generic
+            // extra connector by the bridge chip, as edge-front2's
+            // VideoInputStatus.isUsbcDp does.
+            const QString bridge = i.value("bridge").toString();
+            m["bridge"] = bridge;
+            m["isUsbcDp"] = bridge.toLower().contains(QStringLiteral("lt7911"));
             inputs.append(m);
         }
         m_hdmiInputs = inputs;
@@ -104,6 +112,12 @@ void StatusStore::onSucceeded(const QString &path, int statusCode, const QString
         m_boardProfile = obj.value("boardProfile").toString();
         m_deviceSn = obj.value("sn").toString();
         emit systemChanged();
+    } else if (path == kClientPath) {
+        const QString name = obj.value("name").toString();
+        if (name != m_deviceName) {
+            m_deviceName = name;
+            emit clientChanged();
+        }
     }
 
     if (!wasReady && ready())

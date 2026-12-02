@@ -35,6 +35,12 @@ Item {
         Button {
             width: 480
             height: 150
+            text: "设计系统"
+            onClicked: nav.push("DevDesignPage.qml")
+        }
+        Button {
+            width: 480
+            height: 150
             text: "< 返回主页"
             onClicked: nav.pop()
         }

@@ -2,7 +2,9 @@
 
 许可证：[GPL-3.0-or-later](LICENSE)，吉祥物模型为专有素材，见文末“许可说明”。
 
-设备触控屏 kiosk 前端，Qt/QML 实现，不要求视觉 1:1（无设计稿）。
+设备触控屏 kiosk 前端，Qt/QML 实现。设计基准是 edge-front2 的既有设计
+（`../edge-front2/lib/theme/` 与 `shared/widgets/`）：颜色/字体/间距/圆角/发光
+与共享组件按 `docs/design-system.md` 逐项对齐，分阶段落地。
 
 ## 功能
 
@@ -13,10 +15,12 @@
   `src/MascotDirector` 决定：没事时待机和随机小动作交替，点画面的七个
   区域（左、左上、右、右上、中、中上、中下）各有不同的反应。后端状态经
   `src/MascotInputs` 接进来，有离线、等待审批、工作、完成、异常和实时对话，见
-  `docs/user-model-spec.md` 的"动画"一节。左上角是设备状态
-  图标（WiFi/云端/HDMI/USB/配对口），右上角"开发"按钮进开发菜单。
+  `docs/user-model-spec.md` 的"动画"一节。顶部是 edge-front2 同款 112px
+  头（`AppHeader.qml`：左侧 WiFi/云端/HDMI/USB/配对口状态字形，右侧设备
+  胶囊，`/status/client` 的名字），右上角"开发"按钮进开发菜单。
 - **工厂测试**：19 项测试 + `/stress` 占位。
-- **开发菜单**：工厂测试、调试、版本和升级的入口。
+- **开发菜单**：工厂测试、调试、版本和升级的入口，以及只给开发/设计核对用的
+  "设计系统"页（`DevDesignPage.qml`，token 与共享组件画廊）。
 - **调试**：设备状态、授权、音量、推送、升级回放、音频资源、SSH、
   恢复出厂、触摸诊断、WiFi 配置。
 - **版本和升级**：轮询/推送合并、不可达宽限、失速检测、自适应轮询规则。
@@ -38,10 +42,14 @@
 │                       UnixSignalWatcher/Screenshot（SIGUSR1 截图）、StateDir
 ├── tests/            # 单元测试（QtTest），`ctest --test-dir build`
 ├── qml/              # 所有页面，flat 结构（不用子目录，避免 QML 跨目录
-│                       import/qmldir 问题），TestPageFrame.qml 是 19+
-│                       工厂测试子页面共用的外壳；主页是 HomePage.qml
-│                       （点击和入口按钮）+ MascotScene.qml（模型、灯光、相机）
-│                       + PerfOverlay.qml（性能读数）
+│                       import/qmldir 问题）。设计 token 在 Theme.qml
+│                       （QML 单例）；共享组件见 AppHeader/StatusGlyph/
+│                       DevicePill/PillButton/GlowTab/TaskCard/DatePill/
+│                       CornerTag/HiddenTapTarget/ArcGlowBackdrop；
+│                       TestPageFrame.qml 是 19+ 工厂测试子页面共用的外壳；
+│                       主页是 HomePage.qml（点击和入口按钮）+ MascotScene.qml
+│                       （模型、灯光、相机）+ PerfOverlay.qml（性能读数）；
+│                       DevDesignPage.qml 是 token/组件画廊（开发页）
 ├── assets/
 │   └── away/          # 主页用的 glTF 模型，git-lfs 追踪（见
 │                        .gitattributes）。VIO_DesktopPet.glb 是设计师
@@ -57,6 +65,7 @@
 ├── packaging/         # .deb 的 staging 内容
 ├── docs/
 │   ├── progress.md              # 实现进度和真机验证记录
+│   ├── design-system.md         # 与 edge-front2 对齐的 token/组件说明
 │   └── user-model-spec.md       # 用户自带模型应符合的格式
 └── demos/             # 正式实现之前的验证代码，各自独立构建，不参与
     │                    应用的构建和打包

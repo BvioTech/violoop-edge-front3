@@ -1,4 +1,5 @@
 import QtQuick
+import EdgeFrontQt
 
 // Small colored status indicator reused across the status header, the
 // factory-test landing list and the debug cards - equivalent in spirit to
@@ -12,11 +13,11 @@ Rectangle {
     radius: width / 2
     color: {
         switch (state) {
-        case "ok": return "#4caf50"
-        case "warn": return "#ffb300"
-        case "error": return "#e53935"
-        case "pending": return "#9e9e9e"
-        default: return "#555555"
+        case "ok": return Theme.colors.ok
+        case "warn": return Theme.colors.warning
+        case "error": return Theme.colors.err
+        case "pending": return Theme.colors.neutral
+        default: return Theme.colors.neutral
         }
     }
     border.color: Qt.darker(color, 1.3)

@@ -510,3 +510,33 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
 离屏冒烟测试→构建 `.deb`→校验和→上传产物）全部跑通，`release` job
 按预期跳过（`workflow_dispatch` 触发不满足 `startsWith(github.ref,
 'refs/tags/v')` 条件，这是故意的，不是 bug）。
+
+## 2026-12-02：设计基准改为 edge-front2，先落地 token 与共享组件
+
+设计师重新确认设计后，设计基准从"无设计稿、业务逻辑对齐即可"改成
+**edge-front2 的既有设计**。用户确认分阶段推进，本轮只做设计系统和共享
+组件，首页与其余业务页留到后面（见 `docs/design-system.md`）。
+
+- 新增 `qml/Theme.qml`（QML 单例，`QT_QML_SINGLETON_TYPE` 注册）：
+  `AppColors` / `AppSpacing` / `AppTheme` 的 textTheme 逐项搬过来，
+  页面不再需要写死颜色和字号。
+- 新增共享组件：`AppHeader`（对应 `AppStatusHeader`，112px、40/24/40/20
+  内边距、44px 图标间距、完整的 WiFi/云/HDMI/次输入/USB/配对口状态色
+  规则）、`StatusGlyph`（Material Icons 在 Qt 没有，改用 Canvas 画六个
+  字形）、`DevicePill`、`PillButton`、`GlowTab`、`TaskCard`、
+  `DatePill`、`CornerTag`、`HiddenTapTarget`、`ArcGlowBackdrop`。
+- `StatusStore` 增加 `GET /status/client` 的 `deviceName`（设备胶囊用），
+  并在 `/status/hdmi` 的 `inputs[]` 里补 `bridge`/`isUsbcDp`（VLA11 的
+  USB-C DP 图标要和普通输入区分）。
+- `AppShell.qml` 换成 `Theme.colors.background` + `AppHeader`，删掉原来的
+  64px `StatusHeader.qml`；`main.cpp` 的全局字体族改成和 front2 一样的
+  `Noto Sans CJK SC → DejaVu Sans → Noto Sans Kannada → Noto Color Emoji`。
+- 开发菜单新增"设计系统"页（`DevDesignPage.qml`），是 token 与组件的
+  画廊，不接业务，给真机和截图核对用。
+- **验证**：dev1 上编译通过、`ctest` 2/2、离屏 8 秒无 QML 错误，
+  `SIGUSR1` 截图确认头部/字阶/按钮/任务卡/字形/设备胶囊/光晕都正常。
+  中途踩到并修掉：模块内 QML 单例只靠隐式导入会解析成没有属性的类型壳，
+  必须在每个消费文件里显式 `import EdgeFrontQt`。
+- **尚未做**：页面正文逐页换字阶（现在仍以全局 54px 为基准）、首页按
+  front2 布局重排（时钟/轮播/任务卡/左右滑/3D 吉祥物进机器人位）、
+  plan/calendar/commitment/voice/通知层。

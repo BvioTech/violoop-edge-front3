@@ -32,13 +32,19 @@ int main(int argc, char *argv[])
 
     QGuiApplication app(argc, argv);
 
-    // Ask for the same font family whichever way the app reaches the
-    // screen. Left alone, the wayland plugin's default is "Sans Serif"
-    // (Noto Sans on the device) but eglfs's is DejaVu, which is wider and
-    // would shift every page's layout. "Sans Serif" keeps what the pages
-    // were laid out with under weston.
+    // The same family/fallback chain edge-front2's AppTheme asks for:
+    // Noto Sans CJK SC for the CJK copy, DejaVu Sans for the geometric
+    // glyphs Noto CJK lacks, Kannada for that script, emoji last. Left
+    // alone, the wayland plugin's default is "Sans Serif" (Noto Sans) but
+    // eglfs's is DejaVu, which is wider and would shift every page's
+    // layout - so set the list explicitly, the way the Flutter app does.
     QFont font = app.font();
-    font.setFamily(QStringLiteral("Sans Serif"));
+    font.setFamilies({
+        QStringLiteral("Noto Sans CJK SC"),
+        QStringLiteral("DejaVu Sans"),
+        QStringLiteral("Noto Sans Kannada"),
+        QStringLiteral("Noto Color Emoji"),
+    });
     app.setFont(font);
 
     // Instantiated by qml/MascotScene.qml, one per loaded model.
