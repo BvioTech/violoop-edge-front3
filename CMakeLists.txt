@@ -24,6 +24,7 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/StateDir.cpp src/StateDir.h
     src/SystemStats.cpp src/SystemStats.h
     src/PerfRecorder.cpp src/PerfRecorder.h
+    src/PromptStore.cpp src/PromptStore.h
     src/UnixSignalWatcher.cpp src/UnixSignalWatcher.h
     src/UpgradeStore.cpp src/UpgradeStore.h
 )
@@ -58,6 +59,14 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/PerfOverlay.qml
         qml/DevMenuPage.qml
         qml/DevDesignPage.qml
+        qml/PromptLayer.qml
+        qml/PromptDrawer.qml
+        qml/PromptPreviewPage.qml
+        qml/PromptAttachments.qml
+        qml/PromptAttachmentCard.qml
+        qml/PromptSummaryPill.qml
+        qml/PromptActionButton.qml
+        qml/PromptGlyph.qml
         qml/TestLandingPage.qml
         qml/TestDefinitions.js
         qml/TestDeviceInfoPage.qml
@@ -127,6 +136,12 @@ configure_file(assets/away/VIO_DesktopPet.glb assets/away/VIO_DesktopPet.glb COP
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets/home
      DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/assets)
 
+# The global prompt artwork (two hero images and the peeking mascot) is the
+# same kind of proprietary design asset, so it follows the same rule: beside
+# the binary, never inside the GPL executable.
+file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets/prompt
+     DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/assets)
+
 target_link_libraries(violoop_edge_kiosk_qt PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::Quick3D
 )
@@ -151,3 +166,10 @@ qt_add_executable(test_mascot_inputs
 )
 target_link_libraries(test_mascot_inputs PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME mascot_inputs COMMAND test_mascot_inputs)
+
+qt_add_executable(test_prompt_store
+    tests/test_prompt_store.cpp
+    src/PromptStore.cpp src/PromptStore.h
+)
+target_link_libraries(test_prompt_store PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME prompt_store COMMAND test_prompt_store)

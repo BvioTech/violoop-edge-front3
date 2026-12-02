@@ -16,6 +16,7 @@
 #include "src/MascotInputs.h"
 #include "src/NavController.h"
 #include "src/PerfRecorder.h"
+#include "src/PromptStore.h"
 #include "src/RestClient.h"
 #include "src/ScreenOverlay.h"
 #include "src/Screenshot.h"
@@ -89,6 +90,9 @@ int main(int argc, char *argv[])
     auto *home = new HomeStore(rest, &engine);
     auto *testVerdicts = new TestVerdictStore(rest, &engine);
     auto *upgrade = new UpgradeStore(rest, sse, &engine);
+    // The global prompt drawers (toast / factory-reset receipt / button
+    // prompts), fed from the same event stream and REST client below.
+    auto *prompts = new PromptStore(&engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
     auto *screenOverlay = new ScreenOverlay(&engine);
     auto *systemStats = new SystemStats(&engine);
@@ -114,6 +118,19 @@ int main(int argc, char *argv[])
     QObject::connect(rest, &RestClient::requestSucceeded, mascotInputs, &MascotInputs::snapshotReceived);
     QObject::connect(rest, &RestClient::requestFailed, mascotInputs,
                      [mascotInputs](const QString &path) { mascotInputs->snapshotReceived(path, 0, QString()); });
+    QObject::connect(sse, &SseClient::eventReceived, prompts, &PromptStore::eventReceived);
+    QObject::connect(sse, &SseClient::connected, prompts, &PromptStore::eventsConnected);
+    QObject::connect(prompts, &PromptStore::snapshotWanted, rest, &RestClient::get);
+    QObject::connect(rest, &RestClient::requestSucceeded, prompts, &PromptStore::snapshotReceived);
+    QObject::connect(rest, &RestClient::requestFailed, prompts,
+                     [prompts](const QString &path) { prompts->snapshotReceived(path, 0, QString()); });
+    // Declining an armed authorization request is the one prompt action with
+    // a local-HTTP path; approving is the physical button press.
+    QObject::connect(prompts, &PromptStore::rejectWanted, rest, [rest](const QString &context) {
+        const QJsonObject body{{QStringLiteral("context"), context}};
+        rest->postJson(PromptStore::rejectPath(),
+                       QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact)));
+    });
     // For looking at a conversation phase without starting a voice
     // session, e.g. EDGE_KIOSK_MASCOT_CONVERSATION=listening (the
     // backend's names, see MascotInputs.h). Unset in normal use.
@@ -143,6 +160,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("homeStore", home);
     engine.rootContext()->setContextProperty("testVerdictStore", testVerdicts);
     engine.rootContext()->setContextProperty("upgradeStore", upgrade);
+    engine.rootContext()->setContextProperty("promptStore", prompts);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
     engine.rootContext()->setContextProperty("perfRecorder", perfRecorder);
     engine.rootContext()->setContextProperty("mascot", mascot);
@@ -168,6 +186,25 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("homeCardTaskUrl", QUrl::fromLocalFile(cardTaskPath));
     engine.rootContext()->setContextProperty("homeCardCaseUrl", QUrl::fromLocalFile(cardCasePath));
 
+    // Global prompt artwork (the 首页弹窗 / 需要审批的弹窗 hero art and the
+    // mascot that peeks under a bare prompt): proprietary, so beside the
+    // executable like the rest of the design assets.
+    const QString promptArtDir =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/assets/prompt/");
+    const QString promptInfoHeroPath = promptArtDir + QStringLiteral("notif_hero.png");
+    const QString promptAlertHeroPath = promptArtDir + QStringLiteral("notif_approve_hero.png");
+    const QString promptMascotPath = promptArtDir + QStringLiteral("robot.png");
+    for (const QString &path : {promptInfoHeroPath, promptAlertHeroPath, promptMascotPath}) {
+        if (!QFile::exists(path))
+            qWarning() << "main: prompt artwork is missing:" << path;
+    }
+    engine.rootContext()->setContextProperty("promptInfoHeroUrl",
+                                             QUrl::fromLocalFile(promptInfoHeroPath));
+    engine.rootContext()->setContextProperty("promptAlertHeroUrl",
+                                             QUrl::fromLocalFile(promptAlertHeroPath));
+    engine.rootContext()->setContextProperty("promptMascotUrl",
+                                             QUrl::fromLocalFile(promptMascotPath));
+
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed,
         &app, []() { QCoreApplication::exit(-1); },
@@ -181,6 +218,14 @@ int main(int argc, char *argv[])
     const QByteArray openPage = qgetenv("EDGE_KIOSK_OPEN_PAGE");
     if (!openPage.isEmpty())
         nav->push(QString::fromLocal8Bit(openPage));
+
+    // Same idea for the prompt drawer: EDGE_KIOSK_PREVIEW_PROMPT=info1 (or
+    // infoMany / approval / approvalTwo / authorize / keygen / factoryArmed)
+    // raises a dev preview at startup, so an unattended run can screenshot
+    // it.
+    const QByteArray previewPrompt = qgetenv("EDGE_KIOSK_PREVIEW_PROMPT");
+    if (!previewPrompt.isEmpty())
+        prompts->showPreview(QString::fromLocal8Bit(previewPrompt));
 
     // App-lifetime singletons started once here, same pattern as
     // ../edge-front2/lib/app.dart: one SSE connection and one status

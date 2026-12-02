@@ -42,6 +42,18 @@ Comment:
  /opt/violoop-edge-kiosk-qt/assets/home/ and read at run time as image
  data. Not covered by the program's GPL license.
 
+Files: assets/prompt/notif_hero.png
+ assets/prompt/notif_approve_hero.png
+ assets/prompt/robot.png
+Copyright: 2026 BvioTech
+License: LicenseRef-BvioTech-Proprietary
+Comment:
+ Global prompt artwork from edge-front2: the hero images of the 首页弹窗 and
+ 需要审批的弹窗 frames, and the mascot that peeks under a bare prompt. Not
+ part of the executable: installed as separate files under
+ /opt/violoop-edge-kiosk-qt/assets/prompt/ and read at run time as image
+ data. Not covered by the program's GPL license.
+
 Files: assets/away/VIO_DesktopPet.glb
 Copyright: 2026 BvioTech
 License: LicenseRef-BvioTech-Proprietary

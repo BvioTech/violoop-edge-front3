@@ -55,6 +55,7 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/DEBIAN" \
     "$STAGE/opt/violoop-edge-kiosk-qt/assets/away" \
     "$STAGE/opt/violoop-edge-kiosk-qt/assets/home" \
+    "$STAGE/opt/violoop-edge-kiosk-qt/assets/prompt" \
     "$STAGE/etc/violoop" \
     "$STAGE/usr/bin" \
     "$STAGE/usr/lib/systemd/system" \
@@ -79,9 +80,12 @@ if [ "$(head -c 4 "$MODEL")" != "glTF" ]; then
 fi
 install -m 0644 "$MODEL" "$STAGE/opt/violoop-edge-kiosk-qt/assets/away/VIO_DesktopPet.glb"
 
-# Same rule for the home carousel artwork (assets/home/LICENSES.md).
+# Same rule for the home carousel artwork (assets/home/LICENSES.md) and the
+# global prompt artwork (assets/prompt/LICENSES.md).
 install -m 0644 "$APP_DIR"/assets/home/*.png \
     "$STAGE/opt/violoop-edge-kiosk-qt/assets/home/"
+install -m 0644 "$APP_DIR"/assets/prompt/*.png \
+    "$STAGE/opt/violoop-edge-kiosk-qt/assets/prompt/"
 
 sed -e "s/Architecture: ARCH_PLACEHOLDER/Architecture: $ARCH/" \
     -e "s/Version: VERSION_PLACEHOLDER/Version: $VERSION/" \
