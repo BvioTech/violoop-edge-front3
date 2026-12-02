@@ -17,6 +17,7 @@
 #include "src/NavController.h"
 #include "src/PerfRecorder.h"
 #include "src/RestClient.h"
+#include "src/ScreenOverlay.h"
 #include "src/Screenshot.h"
 #include "src/SseClient.h"
 #include "src/StatusStore.h"
@@ -89,6 +90,7 @@ int main(int argc, char *argv[])
     auto *testVerdicts = new TestVerdictStore(rest, &engine);
     auto *upgrade = new UpgradeStore(rest, sse, &engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
+    auto *screenOverlay = new ScreenOverlay(&engine);
     auto *systemStats = new SystemStats(&engine);
     auto *perfRecorder = new PerfRecorder(systemStats, &engine);
     // Decides which clip the home page's mascot plays, see
@@ -133,6 +135,7 @@ int main(int argc, char *argv[])
         perfRecorder->start();
 
     engine.rootContext()->setContextProperty("nav", nav);
+    engine.rootContext()->setContextProperty("screenOverlay", screenOverlay);
     engine.rootContext()->setContextProperty("restClient", rest);
     engine.rootContext()->setContextProperty("llmRestClient", llmRest);
     engine.rootContext()->setContextProperty("sseClient", sse);

@@ -16,6 +16,7 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/MascotInputs.cpp src/MascotInputs.h
     src/NavController.cpp src/NavController.h
     src/RestClient.cpp src/RestClient.h
+    src/ScreenOverlay.cpp src/ScreenOverlay.h
     src/Screenshot.cpp src/Screenshot.h
     src/SseClient.cpp src/SseClient.h
     src/StatusStore.cpp src/StatusStore.h

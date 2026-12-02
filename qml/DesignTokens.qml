@@ -79,6 +79,11 @@ QtObject {
         readonly property color pillNeutral: "#2E2E2E"
         readonly property color pillScrim: "#57000000"
 
+        // Factory light test swatches (front2's red/green/blue bead buttons).
+        readonly property color lightRed: "#E53935"
+        readonly property color lightGreen: "#43A047"
+        readonly property color lightBlue: "#1E88E5"
+
         // Semantic status. `warningText` is what edge-front2 uses for
         // weak-but-connected; `warningStrong` is Flutter's Colors.orange
         // for the >= 1000 ms cloud tier; `warning` is a dot-sized amber.
