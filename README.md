@@ -24,10 +24,17 @@
   `DevPage`/`NavCard`/`StatusPill`/`DevButton`（front2 的 DevScaffold 2× 字号），
   子页底部是等宽的“不通过 / 通过”按钮。
 - **开发菜单**：工厂测试、调试、版本和升级的入口，以及只给开发/设计核对用的
-  "设计系统"页（`DevDesignPage.qml`，token 与共享组件画廊）；入口是 front2
-  同款标题+描述卡片。
+  "设计系统"页（`DevDesignPage.qml`，token 与共享组件画廊）和"全局弹窗"预览页
+  （`PromptPreviewPage.qml`，逐个触发信息/审批/授权/按键/恢复出厂文案）；入口
+  是 front2 同款标题+描述卡片。
 - **调试**：设备状态、授权、音量、推送、升级回放、音频资源、SSH、
   恢复出厂、触摸诊断、WiFi 配置；卡片和按钮统一走设计系统组件。
+- **全局弹窗**：front2 的 prompt 抽屉（`qml/PromptLayer.qml` +
+  `PromptDrawer.qml`，数据在 `src/PromptStore`）：teal 的“首页弹窗”（设备
+  toast、恢复出厂回执、开发预览）和 amber 的“需要审批的弹窗”（授权/按键
+  提示），带附件列表、倒计时、遮罩点击关闭和 `durationSec` 自动消失。
+  设备统一 `notification` 事件、`factory-reset:result`、`/sign/authorize-status`
+  都已经接上；授权提示的“拒绝”走 `POST /sign/authorize-reject`。
 - **版本和升级**：轮询/推送合并、不可达宽限、失速检测、自适应轮询规则；
   页面用 `DevPage` 壳层 + `ActionCard`。
 
@@ -40,7 +47,7 @@
 ├── CMakeLists.txt
 ├── main.cpp
 ├── src/             # C++：RestClient/SseClient、StatusStore/TestVerdictStore/
-│                       UpgradeStore/HomeStore/NavController；主页用的 ClipPlayer
+│                       UpgradeStore/HomeStore/PromptStore/NavController；主页用的 ClipPlayer
 │                       （播放动画片段）、MascotDirector/ActionCatalog
 │                       （决定播哪一段）、MascotInputs（把后端状态
 │                       交给导演）、SystemStats/PerfRecorder（性能
@@ -59,10 +66,17 @@
 │                       主页是 HomePage.qml（时钟/轮播/任务卡/吉祥物槽）+
 │                       MascotScene.qml（模型、灯光、相机）+ PerfOverlay.qml
 │                       （只在性能记录时显示）；
-│                       DevDesignPage.qml 是 token/组件画廊（开发页）
+│                       DevDesignPage.qml 是 token/组件画廊（开发页）；
+│                       PromptLayer/PromptDrawer/PromptAttachments/
+│                       PromptAttachmentCard/PromptSummaryPill/
+│                       PromptActionButton/PromptGlyph 是全局弹窗，
+│                       PromptPreviewPage.qml 是它的开发预览页
 ├── assets/
 │   ├── home/          # 首页轮播图（card_task.png/card_case.png），
 │   │                    专有素材，随包安装在可执行文件旁（见 LICENSES.md）
+│   ├── prompt/        # 弹窗的 hero 图与吉祥物（notif_hero.png /
+│   │                    notif_approve_hero.png / robot.png），同样专有，
+│   │                    随包安装（见 LICENSES.md）
 │   └── away/          # 主页用的 glTF 模型，git-lfs 追踪（见
 │                        .gitattributes）。VIO_DesktopPet.glb 是设计师
 │                        给的吉祥物模型（25 段动画），actions.json 说明

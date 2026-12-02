@@ -128,6 +128,63 @@
 原来 64px 的深色状态条换成 112px 的 `AppHeader`（与页面同底色，不再是一
 条独立横条）；`StatusHeader.qml` 已删除。
 
+## 全局弹窗（prompt 层）
+
+front2 的 `NotificationDrawer` + `GlobalPromptDrawer` + `NotificationLayer`
+一整套，落成下面的文件：
+
+| 文件 | 作用 |
+| --- | --- |
+| `qml/PromptLayer.qml` | 挂在 `AppShell.rotatedRoot` 里的一层（z 900）：共享遮罩 + 三个槽的抽屉（ambient / keygen / authorization） |
+| `qml/PromptDrawer.qml` | 抽屉本体：340ms 下滑入场、teal/amber 两套渐变、hero 图、标题、内容槽、底部按钮、吉祥物探头 |
+| `qml/PromptAttachments.qml` + `PromptAttachmentCard.qml` | 单文件一张卡；多文件折叠成“叠卡”，点一下展开/收起 |
+| `qml/PromptSummaryPill.qml` | 标题下的一行摘要胶囊（mail / eye / shield / touch / info 字形） |
+| `qml/PromptActionButton.qml` | 底部 action（Figma 的 “Little Tab”）：主按钮带 accent 底光，次按钮描边 |
+| `qml/PromptGlyph.qml` | Canvas 画的小图标（image / mail / eye / shield / touch / info / check） |
+| `qml/PromptPreviewPage.qml` | 开发菜单 →“全局弹窗”预览页 |
+| `src/PromptStore.{h,cpp}` | 把设备事件翻译成上面这些 QML 能直接绑定的 prompt map |
+
+数据形状（`PromptStore.h` 顶部有完整说明）：`tone`、`title`、`body`、
+`summary`、`attachments`、`actions`、`timeoutSec`、`dismissible`、
+`mascot`、`countdownTo`。`ambient` 一次一个（toast / 恢复出厂回执 / 预览），
+`keygen` 和 `authorization` 各自单槽、绝不自动消失——按键提示是物理按键
+解决的，授权提示的“同意”也只能按设备按钮，kiosk 只提供 `拒绝`
+（`POST /sign/authorize-reject`）。
+
+事件接线（一切都在 `main.cpp`，`PromptStore` 自己不碰网络，和
+`MascotInputs` 一样可单测）：
+
+- `notification`（`kind: generic/keygen/authorization`）→ toast、
+  按键提示、授权提示；`durationSec` 到点由 store 里的 `QTimer` 关掉。
+- `factory-reset:result` → 恢复出厂回执（armed / failed / unconfirmed）。
+- 重连时清掉过期的授权槽并拉一次 `/sign/authorize-status`；快照与事件
+  竞争时以事件为准（记录请求时的序号，晚到的旧快照不采纳）。
+
+### 真机上踩到的两个 AOT 差异
+
+- **标题渐变**：Figma 的标题左右渐隐用 `MultiEffect` + 渐变遮罩实现，桌面
+  / 离屏正常，真机（qmlcachegen）上标题整体不可见（和当年 QML 单例那次
+  同类）。现在标题直接画白色；front2 对带 emoji 的标题同样放弃渐隐。
+- **抽屉高度**：`chrome.height` 起初绑 `contentColumn.height`，真机上
+  摘要胶囊 / 正文比第一帧晚一拍落位，抽屉背景就停在它们上面，页面从
+  缝里透出来。改成读 `childrenRect.height`（子项实际几何）后正常；
+  早先试的 `implicitHeight` 也会滞后。`durationSec` 自动关闭也从 QML
+  `Timer` 挪进了 `PromptStore` 的 `QTimer`，不依赖 QML 那侧的定时器。
+
+### 素材
+
+`assets/prompt/notif_hero.png`、`notif_approve_hero.png`、`robot.png`
+都是 front2 的专有设计素材：和轮播图一样不进 GPL 二进制，随包安装到
+`/opt/violoop-edge-kiosk-qt/assets/prompt/`，由 `main.cpp` 以文件 URL
+交给 QML（见 `assets/prompt/LICENSES.md` 和 `packaging/debian/copyright`）。
+
+### 验证
+
+`ctest` 新增 `prompt_store`（事件解析、toast 超时、keygen 解析后停留、
+授权拒绝与重连快照）。真机上用 `EDGE_KIOSK_PREVIEW_PROMPT=...` 或
+`POST /notify` 触发后 `SIGUSR1` 截图；toast 6 秒后自动消失、审批弹窗
+（含双按钮）、展开的多附件列表、恢复出厂文案都已在 dev1 面板确认。
+
 ## 已知差异 / 下一阶段
 
 - **页面正文的字号**：开发菜单/工厂测试/调试/版本升级已经切到 front2
@@ -143,8 +200,8 @@
 - **页面外边距**：front2 的 `ScreenChrome` 是 32px（左/上/右）；现有 Qt
   页面各自用 24px/16px 的 margins，还没有统一套 `theme.spacing.screen*`。
   这属于逐页改造，和字阶一起做。
-- **通知层 / 抽屉 / prompt 浮层 / GlowTab 的页面构图**：组件已具备，
-  页面还没有接。
+- **GlowTab 的页面构图**：组件已具备，页面还没有接。通知/prompt 浮层
+  已经接上（见上节）。
 
 ## 验证
 

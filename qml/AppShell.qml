@@ -116,6 +116,15 @@ ApplicationWindow {
             }
         }
 
+        // Global prompt drawers (global toast / factory-reset receipt /
+        // button prompts), floating over the header and every page. Like the
+        // display overlay below, it has to live inside rotatedRoot: a
+        // Controls Popup or the window Overlay is outside the rotation and
+        // renders sideways on the panel.
+        PromptLayer {
+            anchors.fill: parent
+        }
+
         // Window-level full-screen test overlay (display colour / grayscale
         // sweep). It lives inside rotatedRoot, unlike a Controls Popup, so it
         // shares the panel rotation - and covers the header band too.

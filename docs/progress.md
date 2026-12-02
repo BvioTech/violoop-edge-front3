@@ -674,3 +674,37 @@ front2 一致：黑 → 白 → 红 → 绿 → 蓝 → 16 级灰阶，点击切
 `pixel` 请求返回 `{"ok":true,...}`，灯效页 3×3 按钮布局正常；dev1 已重新
 打包部署。**物理 LED 是否点亮无法远程观察**，但接口和 ambilightd 命令都已
 经到达（daemon 不逐条记命令日志）。
+
+### 2026-12-02：全局弹窗（prompt 层）
+
+按 front2 的 `NotificationLayer`/`NotificationDrawer`/`GlobalPromptDrawer`
+实现设备屏幕上的全局弹窗：
+
+- 新增 `qml/PromptLayer.qml`（挂在 `AppShell.rotatedRoot`，z 900，共享
+  遮罩 + ambient / keygen / authorization 三个槽）、`PromptDrawer.qml`
+  （下滑入场、teal/amber 渐变、hero、标题、内容槽、底部 action、吉祥物
+  探头）、`PromptAttachments.qml`/`PromptAttachmentCard.qml`（单文件 /
+  折叠叠卡 / 展开列表）、`PromptSummaryPill.qml`、`PromptActionButton.qml`、
+  `PromptGlyph.qml`，以及开发菜单里的 `PromptPreviewPage.qml`。
+- 新增 `src/PromptStore.{h,cpp}`：把统一 `notification` 事件、
+  `factory-reset:result`、`/sign/authorize-status` 解释成 QML 直接绑定的
+  map；`activate("decline")` → `POST /sign/authorize-reject`；toast 的
+  `durationSec` 由 store 自己的 `QTimer` 关闭。`main.cpp` 只做接线，保持
+  和 `MascotInputs` 一样的“网络在 main、逻辑可单测”结构。
+- 弹窗素材 `assets/prompt/{notif_hero,notif_approve_hero,robot}.png`
+  是 front2 的专有图，按既有规则随包安装、不进二进制
+  （`assets/prompt/LICENSES.md`、`packaging/debian/copyright`、
+  `scripts/build-deb.sh` 同步）。
+- 新增 `tests/test_prompt_store.cpp`（事件解析、toast 超时、keygen
+  resolved 停留、授权拒绝与重连快照）；`ctest` 3/3。
+
+真机（dev1）验证：`POST /notify` 推一条 6 秒 toast，面板上出现 teal 弹窗、
+6 秒后自行收起；`EDGE_KIOSK_PREVIEW_PROMPT=approvalTwo/infoManyExpanded/
+factoryArmed` 分别确认了 amber 双按钮、展开的多附件高度、恢复出厂文案；
+开发菜单的“全局弹窗”预览页正常打开（7 个变体，页面可滚动）。
+
+**AOT 坑（第二次）**：Figma 的标题左右渐隐（`MultiEffect` 遮罩）在真机上
+标题整段不可见，已改成纯白标题；抽屉背景高度原本绑 positioner 的
+`height`/`implicitHeight`，真机上摘要胶囊/正文晚一拍落位时背景会短一截，
+改读 `childrenRect.height` 后正常。toast 的自动关闭也从 QML `Timer` 挪进
+`PromptStore`，避免同类时序问题。
