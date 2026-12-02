@@ -622,3 +622,21 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
 `page.verdictRecorded("passed")`）在 dev1 离屏跑，后端确实收到
 `/audio/factory-test/stop` 并回 `{"ok":false,"error":"nothing is playing"}`
 （探针时没有在播放），说明信号到自动停止的链路是通的。
+
+### 2026-12-02：录音回放测试修复（响应头大小写）
+
+现象：录放回声测试只显示"录音完成"，从不回放。
+
+根因：`QNetworkReply::rawHeaderPairs()` 返回的头名是**全小写**
+（`x-saved`、`x-capture-ms`），而页面按 `headers["X-Saved"]` 取，拿到
+`undefined`，于是 `lastSavedPath` 为空、不触发 `play-file`。curl 和后端
+本身都正常（capture 返回 `X-Saved: /var/lib/violoop/audio-test.wav`），
+只有 Qt 侧读不到。
+
+修复：`RestClient` 在把响应头交给 QML 前统一规范成 HTTP 习惯的大小写
+（`X-Saved`、`X-Capture-Ms`），并在 `TestAudioEchoPage` 里补了回放成功/
+失败的状态显示；判定通过/不通过时也走 `verdictRecorded` 自动 stop。
+
+验证：探针页实例化 `TestAudioEchoPage` 后发 `capture?ms=3000`，拿到
+`lastSavedPath=/var/lib/violoop/audio-test.wav`、`statusText=回放中:
+/var/lib/violoop/audio-test.wav`。dev1 已重新打包部署。

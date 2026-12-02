@@ -17,19 +17,36 @@ TestPageFrame {
     property string statusText: "(未开始)"
     property string lastSavedPath: ""
 
+    // Playback is device-side and may still be running when the operator
+    // records a verdict; stop it before the footer advances, same as
+    // TestAudioPage.
+    onVerdictRecorded: restClient.postJson("/audio/factory-test/stop", "{}")
+
     Connections {
         target: restClient
         function onRequestSucceeded(path, statusCode, body, rawSize, headers) {
-            if (path !== "/audio/factory-test/capture?ms=3000")
-                return
-            lastSavedPath = headers["X-Saved"] || ""
-            statusText = "录音完成: " + rawSize + " 字节, 耗时 " + headers["X-Capture-Ms"] + "ms, 保存于 " + lastSavedPath
-            if (lastSavedPath)
-                restClient.postJson("/audio/factory-test/play-file", JSON.stringify({path: lastSavedPath}))
+            if (path === "/audio/factory-test/capture?ms=3000") {
+                // RestClient canonicalises the header names back to X-Saved /
+                // X-Capture-Ms (rawHeaderPairs returns them lowercased).
+                lastSavedPath = headers["X-Saved"] || ""
+                statusText = "录音完成: " + rawSize + " 字节, 耗时 "
+                             + (headers["X-Capture-Ms"] || "?") + "ms, 保存于 " + lastSavedPath
+                if (lastSavedPath) {
+                    statusText += "，回放中..."
+                    restClient.postJson("/audio/factory-test/play-file",
+                                        JSON.stringify({path: lastSavedPath}))
+                } else {
+                    statusText += "（未返回保存路径，无法回放）"
+                }
+            } else if (path === "/audio/factory-test/play-file") {
+                statusText = "回放中: " + lastSavedPath
+            }
         }
         function onRequestFailed(path, errorString) {
             if (path === "/audio/factory-test/capture?ms=3000")
                 statusText = "录音失败: " + errorString
+            else if (path === "/audio/factory-test/play-file")
+                statusText = "回放失败: " + errorString
         }
     }
 
