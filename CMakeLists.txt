@@ -74,7 +74,6 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/TestWifiPage.qml
         qml/TestBluetoothPage.qml
         qml/TestPowerPage.qml
-        qml/TestUsbPage.qml
         qml/TestUsbInputPage.qml
         qml/TestHdmiPage.qml
         qml/TestComputeCardPage.qml

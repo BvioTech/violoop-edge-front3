@@ -3,7 +3,7 @@ import "TestDefinitions.js" as TestDefs
 
 // Shared chrome for factory-test sub-pages: the DevScaffold header with the
 // recorded verdict pill, the description, a content slot for the page's own
-// bit, and the 通过 / 不通过 footer every one of edge-front2's 19 test pages
+// bit, and the 通过 / 不通过 footer every one of this app's 18 test pages
 // has. The shell is the design system's DevPage/DevButton/StatusPill now;
 // the page bodies are being moved over gradually.
 Item {

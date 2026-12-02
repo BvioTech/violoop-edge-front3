@@ -13,11 +13,13 @@ TestVerdictStore::TestVerdictStore(RestClient *rest, QObject *parent)
 {
     // Canonical order from edge-front2's lib/stores/test_store.dart
     // `sections` getter (llmModel appended separately, gated by
-    // setLlmModelVisible()).
+    // setLlmModelVisible()). "usb" (USB-A) is deliberately absent: the test
+    // was removed from the app on request (2026-12-02), so it is no longer
+    // in the summary or the POST /factory-test/data snapshot either.
     static const char *kIds[] = {
         "device", "memory", "sn", "display", "touch", "backlight", "fan",
         "light", "audio", "audioEcho", "mcuPing", "button", "wifi",
-        "bluetooth", "power", "usb", "hdmi", "computeCard",
+        "bluetooth", "power", "hdmi", "computeCard",
     };
     for (const char *id : kIds)
         m_items.append(Item{QString::fromLatin1(id), QStringLiteral("pending"), QVariant()});

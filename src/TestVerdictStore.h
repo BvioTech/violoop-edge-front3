@@ -19,6 +19,11 @@ class StatusStore;
 // so matching it exactly is the actual "business alignment" requirement,
 // not just satisfying the backend's own validation).
 //
+// Deliberate divergence from Flutter: the "usb" (USB-A) section was
+// removed from this app on request (2026-12-02) - its page, list entry and
+// this id are gone, so the snapshot has 18 sections instead of 19. An
+// external QA tool that still expects the old shape has to drop it too.
+//
 // `usbInput` intentionally has its own test page but is NOT in the id
 // list below - matches test_store.dart's comment "usbInputTest 已停用：
 // 不进入汇总，也不计入 summary 的 total/pending".

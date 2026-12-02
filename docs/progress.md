@@ -640,3 +640,17 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
 验证：探针页实例化 `TestAudioEchoPage` 后发 `capture?ms=3000`，拿到
 `lastSavedPath=/var/lib/violoop/audio-test.wav`、`statusText=回放中:
 /var/lib/violoop/audio-test.wav`。dev1 已重新打包部署。
+
+### 2026-12-02：移除 USB-A 测试
+
+按用户要求删掉工厂测试里的 USB-A（id `usb`）：
+
+- `TestDefinitions.js` 的列表项、`TestVerdictStore` 的 id、
+  `qml/TestUsbPage.qml` 和 `CMakeLists.txt` 里的 QML 清单一起删除。
+- 列表和汇总从 19 项变成 18 项（`通过 0 / 不通过 0 / 待测 18 / 共 18`），
+  `POST /factory-test/data` 的快照也不再包含 `usb` 槽。
+- `TestVerdictStore.h` 的注释记录了这是有意偏离 front2 的 19 段 shape：
+  外部 QA 工具如果还按 19 段校验，需要同步删掉 `usb`。
+
+验证：离屏打开 `TestLandingPage`，汇总显示 18/18，没有 QML 错误或
+`unknown test id` 告警；dev1 已重新打包部署。

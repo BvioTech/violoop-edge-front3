@@ -20,7 +20,7 @@
   头（`AppHeader.qml`：左侧 WiFi/云端/HDMI/USB/配对口状态字形，右侧设备
   胶囊，`/status/client` 的名字）。左右滑进 plan/calendar、纵向滑进
   commitment/away、语音 CTA 等目标页还没有，这轮没有接。
-- **工厂测试**：19 项测试 + `/stress` 占位。列表和 19 个子页统一用
+- **工厂测试**：18 项测试 + `/stress` 占位。列表和 18 个子页统一用
   `DevPage`/`NavCard`/`StatusPill`/`DevButton`（front2 的 DevScaffold 2× 字号），
   子页底部是等宽的“不通过 / 通过”按钮。
 - **开发菜单**：工厂测试、调试、版本和升级的入口，以及只给开发/设计核对用的
@@ -55,7 +55,7 @@
 │                       CornerTag/HiddenTapTarget/ArcGlowBackdrop；
 │                       开发页另有一套 2× 字号的 DevPage/DevButton/
 │                       DevSlider/NavCard/StatusPill；
-│                       TestPageFrame.qml 是 19+ 工厂测试子页面共用的外壳；
+│                       TestPageFrame.qml 是 18+ 工厂测试子页面共用的外壳；
 │                       主页是 HomePage.qml（时钟/轮播/任务卡/吉祥物槽）+
 │                       MascotScene.qml（模型、灯光、相机）+ PerfOverlay.qml
 │                       （只在性能记录时显示）；
