@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // Top-right device pill from edge-front2's AppStatusHeader: the name the
 // backend reports for this device, a cyan dot, and (when the caller makes
@@ -18,13 +17,13 @@ Rectangle {
 
     implicitWidth: contentRow.implicitWidth + 44
     implicitHeight: contentRow.implicitHeight + 24
-    radius: Theme.radii.devicePill
+    radius: theme.radii.devicePill
     border.width: 1
-    border.color: Theme.colors.borderFaint
+    border.color: theme.colors.borderFaint
 
     gradient: Gradient {
-        GradientStop { position: 0; color: Theme.colors.devicePillTop }
-        GradientStop { position: 1; color: Theme.colors.devicePillBottom }
+        GradientStop { position: 0; color: theme.colors.devicePillTop }
+        GradientStop { position: 1; color: theme.colors.devicePillBottom }
     }
 
     Row {
@@ -36,15 +35,15 @@ Rectangle {
             width: 14
             height: 14
             radius: 7
-            color: Theme.colors.accent
+            color: theme.colors.accent
             anchors.verticalCenter: parent.verticalCenter
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.name
-            color: Theme.colors.text
-            font: Theme.type.titleLarge
+            color: theme.colors.text
+            font: theme.type.titleLarge
             elide: Text.ElideRight
         }
 
@@ -57,7 +56,7 @@ Rectangle {
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
-                ctx.strokeStyle = Theme.colors.text
+                ctx.strokeStyle = theme.colors.text
                 ctx.lineWidth = 2.5
                 ctx.lineCap = "round"
                 ctx.lineJoin = "round"

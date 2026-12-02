@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // The shared kiosk header: live status glyphs on the left, device pill on
 // the right, over the page background. Port of edge-front2's
@@ -21,32 +20,32 @@ Item {
     property string deviceName: statusStore.deviceName.length > 0
                                 ? statusStore.deviceName : fallbackDeviceName
 
-    implicitHeight: Theme.spacing.headerHeight
+    implicitHeight: theme.spacing.headerHeight
 
     // WiFi: neutral until known, red when the association is down, amber
     // when connected but weak (< 35), accent otherwise. Flutter's
     // signal_wifi_N_bar tiers map to `wifiBars`.
     readonly property color wifiColor: !statusStore.wifiKnown
-                                       ? Theme.colors.neutral
+                                       ? theme.colors.neutral
                                        : !statusStore.wifiConnected
-                                         ? Theme.colors.err
+                                         ? theme.colors.err
                                          : statusStore.wifiSignal < 35
-                                           ? Theme.colors.warningText
-                                           : Theme.colors.accent
+                                           ? theme.colors.warningText
+                                           : theme.colors.accent
     readonly property int wifiBars: wifiLevel(statusStore.wifiSignal)
 
     // Cloud: unreachable is red; reachable grades by round-trip latency
     // (>= 1000 ms orange, >= 300 ms amber, else accent), same thresholds as
     // upstream.
     readonly property color cloudColor: !statusStore.connectivityKnown
-                                        ? Theme.colors.neutral
+                                        ? theme.colors.neutral
                                         : !statusStore.connectivityOk
-                                          ? Theme.colors.err
+                                          ? theme.colors.err
                                           : statusStore.connectivityLatencyMs >= 1000
-                                            ? Theme.colors.warningStrong
+                                            ? theme.colors.warningStrong
                                             : statusStore.connectivityLatencyMs >= 300
-                                              ? Theme.colors.warningText
-                                              : Theme.colors.accent
+                                              ? theme.colors.warningText
+                                              : theme.colors.accent
     readonly property string cloudMark: !statusStore.connectivityKnown
                                         ? "" : statusStore.connectivityOk ? "check" : "off"
 
@@ -82,16 +81,16 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.leftMargin: Theme.spacing.headerHorizontal
-        anchors.rightMargin: Theme.spacing.headerHorizontal
-        anchors.topMargin: Theme.spacing.headerTop
-        anchors.bottomMargin: Theme.spacing.headerBottom
+        anchors.leftMargin: theme.spacing.headerHorizontal
+        anchors.rightMargin: theme.spacing.headerHorizontal
+        anchors.topMargin: theme.spacing.headerTop
+        anchors.bottomMargin: theme.spacing.headerBottom
 
         Row {
             id: statusCluster
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Theme.spacing.statusIconGap
+            spacing: theme.spacing.statusIconGap
 
             StatusGlyph {
                 kind: "wifi"
@@ -160,7 +159,7 @@ Item {
     // Neutral while the feed is unknown, accent up, red down.
     function triState(known, up) {
         if (!known)
-            return Theme.colors.neutral
-        return up ? Theme.colors.accent : Theme.colors.err
+            return theme.colors.neutral
+        return up ? theme.colors.accent : theme.colors.err
     }
 }

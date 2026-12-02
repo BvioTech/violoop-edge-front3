@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QtQml>
 
@@ -55,6 +56,24 @@ int main(int argc, char *argv[])
                                                QStringLiteral("use the `mascot` context property"));
 
     QQmlApplicationEngine engine;
+
+    // The design tokens (colors / spacing / radii / type ramp, ported from
+    // edge-front2) are one QML object created here and handed to QML as the
+    // `theme` context property. Deliberately not a QML singleton: on the
+    // device, qmlcachegen's compiled code resolved a same-module singleton
+    // to its type, so every `Theme.colors.*` read was undefined while the
+    // interpreted build (and the desktop smoke run) looked fine. Context
+    // properties are resolved at run time and are how nav/statusStore
+    // already reach QML.
+    QQmlComponent tokensComponent(
+        &engine, QUrl(QStringLiteral("qrc:/EdgeFrontQt/qml/DesignTokens.qml")));
+    if (QObject *tokens = tokensComponent.create()) {
+        tokens->setParent(&engine);
+        engine.rootContext()->setContextProperty(QStringLiteral("theme"), tokens);
+    } else {
+        qWarning() << "main: cannot create the design tokens:"
+                   << tokensComponent.errorString();
+    }
 
     auto *rest = new RestClient(&engine);
     // violoop-edge-llm is a separate same-machine service (:8000, not

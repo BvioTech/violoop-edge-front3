@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // edge-front2's GlowTab ("Little Tab"): the primary action of the
 // full-bleed flows — 574 x 88, 26 px radius, dark-teal body, 2 px teal
@@ -21,10 +20,10 @@ Item {
     Rectangle {
         id: body
         anchors.fill: parent
-        radius: Theme.radii.glowTab
-        color: Theme.colors.glowTabSurface
+        radius: theme.radii.glowTab
+        color: theme.colors.glowTabSurface
         border.width: 2
-        border.color: Theme.colors.accentHairline
+        border.color: theme.colors.accentHairline
         clip: true
 
         // Radial bloom centred just below the bottom edge, hottest at the
@@ -50,8 +49,8 @@ Item {
             anchors.centerIn: parent
             visible: !root.busy
             text: root.label
-            color: Theme.colors.text
-            font: Theme.type.glowTabLabel
+            color: theme.colors.text
+            font: theme.type.glowTabLabel
         }
 
         Item {
@@ -66,7 +65,7 @@ Item {
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = Theme.colors.text
+                    ctx.strokeStyle = theme.colors.text
                     ctx.lineWidth = 3
                     ctx.lineCap = "round"
                     ctx.beginPath()

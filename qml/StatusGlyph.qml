@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // One glyph of edge-front2's AppStatusHeader icon cluster, drawn with
 // Canvas instead of an icon font: Flutter ships Material Icons, Qt does
@@ -16,7 +15,7 @@ Item {
 
     // wifi | cloud | hdmi | usb | cable | usbc
     property string kind: "wifi"
-    property color tint: Theme.colors.neutral
+    property color tint: theme.colors.neutral
     property int glyphSize: 36
     // WiFi bars lit, 0..4 (signal 0-100 mapped by AppHeader).
     property int level: 4

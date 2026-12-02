@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // The rounded date/schedule pill on a task card: 67 px tall, fully round,
 // muted 24 px label and a small calendar glyph. edge-front2's `_DatePill`;
@@ -9,11 +8,11 @@ Rectangle {
     id: root
 
     property string text: ""
-    property color fill: Theme.colors.pillNeutral
+    property color fill: theme.colors.pillNeutral
 
     implicitWidth: pillRow.implicitWidth + 56
     implicitHeight: 67
-    radius: Theme.radii.datePill
+    radius: theme.radii.datePill
     color: fill
 
     Row {
@@ -29,7 +28,7 @@ Rectangle {
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
-                ctx.strokeStyle = Theme.colors.textMuted
+                ctx.strokeStyle = theme.colors.textMuted
                 ctx.lineWidth = 2
                 ctx.lineJoin = "round"
                 ctx.beginPath()
@@ -51,8 +50,8 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.text
-            color: Theme.colors.textMuted
-            font: Theme.type.bodyLarge
+            color: theme.colors.textMuted
+            font: theme.type.bodyLarge
         }
     }
 }

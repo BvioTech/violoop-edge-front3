@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // Reusable debug-page card chrome: title + free-form content, no
 // pass/fail footer (debug cards are action/result, not verdict-based -
@@ -12,9 +11,9 @@ Rectangle {
     // inline Connections/Timer helpers work, not just visual Items.
     default property alias contentChildren: contentCol.data
 
-    color: Theme.colors.card
-    border.color: Theme.colors.borderCard
-    radius: Theme.radii.taskCard
+    color: theme.colors.card
+    border.color: theme.colors.borderCard
+    radius: theme.radii.taskCard
     implicitHeight: contentCol.implicitHeight + 32
 
     Column {
@@ -25,6 +24,6 @@ Rectangle {
         anchors.margins: 16
         spacing: 8
 
-        Text { text: root.title; color: Theme.colors.text; font: Theme.type.headlineSmall }
+        Text { text: root.title; color: theme.colors.text; font: theme.type.headlineSmall }
     }
 }

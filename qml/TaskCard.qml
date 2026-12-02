@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // edge-front2's home task/suggestion card (`_TaskCard`): a 1132 x 239
 // design-pixel card (radius 20, `borderCard` hairline, `card` fill), a
@@ -17,16 +16,16 @@ Rectangle {
     property string dateText: ""
     property string actionLabel: ""
     property string tagLabel: ""
-    property color actionColor: Theme.colors.accent
-    property color datePillColor: Theme.colors.pillNeutral
+    property color actionColor: theme.colors.accent
+    property color datePillColor: theme.colors.pillNeutral
     property bool large: false
 
     implicitWidth: 1132
     implicitHeight: width * 239 / 1132
-    radius: Theme.radii.taskCard
-    color: Theme.colors.card
+    radius: theme.radii.taskCard
+    color: theme.colors.card
     border.width: 1
-    border.color: Theme.colors.borderCard
+    border.color: theme.colors.borderCard
     clip: true
 
     CornerTag {
@@ -46,8 +45,8 @@ Rectangle {
         // runs under the corner tag (upstream reserves a literal 300 px).
         width: parent.width - 112 - Math.max(300, tag.width + 24)
         text: root.title
-        color: Theme.colors.text
-        font: root.large ? Theme.type.headlineLarge : Theme.type.headlineMedium
+        color: theme.colors.text
+        font: root.large ? theme.type.headlineLarge : theme.type.headlineMedium
         elide: Text.ElideRight
         maximumLineCount: 1
     }
@@ -78,7 +77,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: root.actionLabel
             color: root.actionColor
-            font: Theme.type.labelLarge
+            font: theme.type.labelLarge
         }
     }
 }

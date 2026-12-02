@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import EdgeFrontQt
 
 // Root window: physical-panel rotation (same convention as both spikes -
 // see ../demos/qt3d-spike/primitive_test.qml and
@@ -31,7 +30,7 @@ ApplicationWindow {
     width: 1080
     height: 1240
     visible: true
-    color: Theme.colors.background
+    color: theme.colors.background
     title: "violoop-edge-kiosk-qt"
 
     // Base font for the whole app, matching the "开发菜单" home button's

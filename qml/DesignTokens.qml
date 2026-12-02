@@ -1,5 +1,3 @@
-pragma Singleton
-
 import QtQuick
 
 // Design tokens ported from edge-front2 (`lib/theme/`): AppColors,
@@ -7,10 +5,15 @@ import QtQuick
 // chrome dimensions the shared widgets actually use.
 //
 // Rules of the house, same as upstream:
-//  - pages read `Theme.colors.*` / `Theme.type.*` / `Theme.spacing.*`
+//  - pages read `theme.colors.*` / `theme.type.*` / `theme.spacing.*`
 //    instead of hardcoding hex values or pixel sizes;
 //  - a value that only one widget invents stays in that widget; a value
 //    reused by two pages belongs here.
+//
+// One instance is created in main.cpp and exposed to QML as the `theme`
+// context property (a QML singleton is not used: qmlcachegen-compiled code
+// in the same module resolved the singleton to its type and every token read
+// was undefined on the device).
 //
 // These are constants, not a theme switcher: the kiosk has one dark
 // palette. Sizes are logical pixels at the panel's 1240 x 1080 landscape
@@ -140,7 +143,7 @@ QtObject {
     // Type ramp --------------------------------------------------------------
     // Copied role-for-role from edge-front2's AppTheme.textTheme (home's
     // literal design-pixel sizes) plus the small roles shared pages use.
-    // `font` values, so `font: Theme.type.titleLarge` is all a Text needs.
+    // `font` values, so `font: theme.type.titleLarge` is all a Text needs.
     readonly property QtObject type: QtObject {
         // Home's large clock (13:40). Seconds use `clockSeconds`.
         readonly property font displayLarge: Qt.font({

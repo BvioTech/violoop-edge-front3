@@ -19,20 +19,23 @@
 （`/agenda/list`、`/suggestion/list`）、PlanStore 和 plan/calendar 目标页；
 只把壳搭出来会得到一套点不动的轮播和滑动入口。
 
-## Token：`qml/Theme.qml`
+## Token：`qml/DesignTokens.qml`
 
-QML 单例（`pragma Singleton`，在 `CMakeLists.txt` 里用
-`QT_QML_SINGLETON_TYPE` 注册）。页面只写 `Theme.colors.*`、
-`Theme.type.*`、`Theme.spacing.*`、`Theme.radii.*`，不再写死十六进制色值
+一个普通的 QML `QtObject`，由 `main.cpp` 在 QML 引擎启动前创建一次，并以
+**`theme` context property** 注入。页面只写 `theme.colors.*`、
+`theme.type.*`、`theme.spacing.*`、`theme.radii.*`，不再写死十六进制色值
 或字号。
 
-> **踩过的坑**：模块内的 QML 文件必须显式写 `import EdgeFrontQt` 才能拿到
-> `Theme` 的**单例实例**。只靠隐式导入时 `Theme` 会解析成一个没有属性的类型
-> 壳，运行时每个 `Theme.colors.*` 都是 `Cannot read property … of undefined`
-> —— 编译期和 QML 缓存生成都不报错，只有离屏/真机跑起来才看得到。因此所有
-> 用到 token 的 `qml/*.qml` 文件顶部都有这行 import。
+> **为什么不是 QML 单例**：最初用了 `pragma Singleton` + `QT_QML_SINGLETON_TYPE`。
+> 桌面/离屏（解释执行）一切正常，但部署到 dev1 后整个 header 消失——真机上
+> qmlcachegen 的 AOT 编译把**同模块**的单例解析成了类型壳，所有 token 读取
+> 都是 `undefined`，而构建期、qmlcachegen、`qmllint` 都不报错。`import
+> EdgeFrontQt` 显式导入在解释执行下能救回来，但在全量 AOT 构建里仍然复现
+> （`build/` 增量构建恰好走了旧缓存，才让离屏测试误判为通过）。
+> context property 在运行时解析，和 `nav`/`statusStore` 是同一条已经被真机
+> 验证过的路径，不依赖 AOT 对单例的特殊处理。
 
-### 颜色（`Theme.colors`）
+### 颜色（`theme.colors`）
 
 逐项取自 `edge-front2/lib/theme/app_colors.dart`：
 
@@ -56,7 +59,7 @@ QML 单例（`pragma Singleton`，在 `CMakeLists.txt` 里用
 日历/事件色、通知层提示色也一并保留（`eventGreen/Blue/Purple/Red`、
 `promptInfo/Approve/Badge`、`calendarAxis`），供下一阶段直接使用。
 
-### 字阶（`Theme.type`）
+### 字阶（`theme.type`）
 
 来自 `edge-front2/lib/theme/app_theme.dart` 的 textTheme，按设计像素
 书写（面板逻辑宽度 1240）：
@@ -79,10 +82,10 @@ QML 单例（`pragma Singleton`，在 `CMakeLists.txt` 里用
 
 字体族与 fallback 也照搬 front2：`Noto Sans CJK SC` → `DejaVu Sans` →
 `Noto Sans Kannada` → `Noto Color Emoji`。`main.cpp` 在 `QGuiApplication`
-之后用 `QFont::setFamilies()` 设同一串；`Theme.fontFamily` 只给显式需要
+之后用 `QFont::setFamilies()` 设同一串；`theme.fontFamily` 只给显式需要
 字体的组件用。
 
-### 间距 / 圆角（`Theme.spacing`、`Theme.radii`）
+### 间距 / 圆角（`theme.spacing`、`theme.radii`）
 
 `xs 4 / sm 8 / md 16 / lg 24 / xl 32 / xxl 64`，以及壳层常量：
 `headerHeight 112`、`headerHorizontal 40`、`headerTop 24`、
@@ -107,18 +110,18 @@ QML 单例（`pragma Singleton`，在 `CMakeLists.txt` 里用
 | `TaskCard.qml` | `_TaskCard` | 1132×239 比例、圆角 20、角标/标题/日期/动作四件套 |
 | `HiddenTapTarget.qml` | `_DevTapTarget` | 1.5s 内 5 连击触发一次，超时清零 |
 | `ArcGlowBackdrop.qml` | `ArcGlowBackdrop` | 两段贝塞尔光刃，Canvas 径向渐变模拟模糊 |
-| `StatusDot.qml`（改造） | `StatusDotIndicator` | 颜色改读 `Theme.colors` |
+| `StatusDot.qml`（改造） | `StatusDotIndicator` | 颜色改读 `theme.colors` |
 | `ActionCard.qml`（改造） | `StatusTile` 的卡片观感 | 颜色/圆角/标题字阶改读 token |
 | `DevDesignPage.qml` | — | 仅供真机/离屏截图核对 token 与组件的开发页，从开发菜单进入 |
 
-头部之外，`AppShell.qml` 的窗口底色改成 `Theme.colors.background`，
+头部之外，`AppShell.qml` 的窗口底色改成 `theme.colors.background`，
 原来 64px 的深色状态条换成 112px 的 `AppHeader`（与页面同底色，不再是一
 条独立横条）；`StatusHeader.qml` 已删除。
 
 ## 已知差异 / 下一阶段
 
 - **页面正文的字号**：现有 30 多个页面仍以 `AppShell` 的全局
-  `font.pixelSize: 54` 为基准，没有逐页换成 `Theme.type.*`。front2 的
+  `font.pixelSize: 54` 为基准，没有逐页换成 `theme.type.*`。front2 的
   测试/调试页靠 Flutter `textScaler`（2×/4×）放大，Qt 这边没有等价机制；
   逐页改造时再决定是保留 54 基准还是引入页面级缩放。
 - **首页**：仍是全屏 3D 吉祥物 + “开发”按钮，没有 front2 的时钟、轮播、
@@ -127,7 +130,7 @@ QML 单例（`pragma Singleton`，在 `CMakeLists.txt` 里用
 - **状态图标的形状**：Canvas 字形是按 Material 图标轮廓重画的近似，不是
   逐点导出的路径；尺寸和状态色已对齐，形状细节可能和 Flutter 版有差异。
 - **页面外边距**：front2 的 `ScreenChrome` 是 32px（左/上/右）；现有 Qt
-  页面各自用 24px/16px 的 margins，还没有统一套 `Theme.spacing.screen*`。
+  页面各自用 24px/16px 的 margins，还没有统一套 `theme.spacing.screen*`。
   这属于逐页改造，和字阶一起做。
 - **通知层 / 抽屉 / prompt 浮层 / GlowTab 的页面构图**：组件已具备，
   页面还没有接。
@@ -140,7 +143,7 @@ rsync -az --delete --exclude .git --exclude build --exclude output . dev1:edge-f
 ssh dev1 'cd ~/edge-front3 && cmake -S . -B build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/opt/violoop-qt6 && cmake --build build'
 
-# 离屏冒烟：QML 加载/单例/Canvas 错误都会打到这里
+# 离屏冒烟：QML 加载/token/Canvas 错误都会打到这里
 ssh dev1 'cd ~/edge-front3/build && QT_QPA_PLATFORM=offscreen \
   LD_LIBRARY_PATH=/opt/violoop-qt6/lib timeout 8 ./violoop_edge_kiosk_qt'
 
@@ -149,21 +152,25 @@ ssh dev1 'cd ~/edge-front3/build && QT_QPA_PLATFORM=offscreen \
 
 设计系统页也可用 `EDGE_KIOSK_OPEN_PAGE=DevDesignPage.qml` 直接打开。
 
-### 2026-12-02 验证记录（dev1，arm64）
+### 2026-12-02 验证与部署记录（dev1，arm64）
 
-- `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-  -DCMAKE_PREFIX_PATH=/opt/violoop-qt6` + `cmake --build build`：通过
-  （142 个构建目标，含全部 QML 的 qmlcachegen）。
-- `ctest`：2/2 通过。
-- `QT_QPA_PLATFORM=offscreen` 跑 8 秒：**没有 QML 错误**（`TypeError`、
-  `Cannot read property`、`ReferenceError`、模块加载错误均为 0），
-  只有 Quick3D 在 offscreen 下不渲染的预期警告（
-  `QSGRendererInterface::isApiRhiBased`）。
-- `SIGUSR1` 截图（1240×1080，应用自己转正）：头部、设计系统页、字阶、
-  PillButton、GlowTab、两种 TaskCard、状态字形、设备胶囊、弧形光晕都
-  正常渲染；截图留在 `output/design-check/`（`output/` 已 gitignore）。
-- 发现并修复的问题：只用隐式导入时 `Theme` 解析成类型壳、所有 token
-  读取都是 `undefined`；给每个用到 `Theme` 的 QML 文件补
-  `import EdgeFrontQt` 后正常。构建期和 qmlcachegen 都不会报这个错。
+- `cmake` + `ninja` 全量构建通过（142 个目标，含 qmlcachegen/AOT）；
+  `ctest` 2/2。
+- 离屏 8 秒无 QML 错误；`SIGUSR1` 截图确认头部、字阶、按钮、任务卡、
+  字形、设备胶囊、光晕都正常。
+- **第一次真机部署失败**：安装 .deb 后截图里整个 header 消失。定位过程：
+  同一二进制在 `QV4_FORCE_INTERPRETER=1` 下正常 → AOT 路径的问题；外部
+  QML 探针能正常读到 `Theme.colors` → 单例对象本身没问题；只有从模块
+  内部编译的 `AppShell` 读取时是 `undefined`。结论：qmlcachegen 把同模块
+  的 QML 单例解析成了类型壳。增量构建的 `build/` 恰好沿用了旧缓存，所以
+  之前的离屏测试误判为通过。
+- **修复**：token 改成普通 QML 对象 `DesignTokens.qml`，`main.cpp` 创建
+  一次后以 `theme` context property 注入；不再需要 `import EdgeFrontQt`，
+  也不依赖 AOT 对 QML 单例的特殊处理。
+- **第二次部署**：`dpkg -i` 覆盖 0.1.2，服务 active；真机截图头部恢复，
+  主页 48–51 fps。再用一次性 systemd drop-in 设
+  `EDGE_KIOSK_OPEN_PAGE=DevDesignPage.qml` 重启，截图确认设计系统页在
+  真机 GPU 下正常；验证后删除 drop-in、重启回主页（截图与 `output/
+  deploy-check/` 一起留档，`output/` 已 gitignore）。
 - `qmllint` 对新增组件只剩本项目一贯的 `Unqualified access` 警告
-  （`statusStore` 等 context property），没有 Error。
+  （`statusStore`/`theme` 等 context property），没有 Error。

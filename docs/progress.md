@@ -517,9 +517,10 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
 **edge-front2 的既有设计**。用户确认分阶段推进，本轮只做设计系统和共享
 组件，首页与其余业务页留到后面（见 `docs/design-system.md`）。
 
-- 新增 `qml/Theme.qml`（QML 单例，`QT_QML_SINGLETON_TYPE` 注册）：
-  `AppColors` / `AppSpacing` / `AppTheme` 的 textTheme 逐项搬过来，
-  页面不再需要写死颜色和字号。
+- 新增 `qml/DesignTokens.qml`：`AppColors` / `AppSpacing` / `AppTheme`
+  的 textTheme 逐项搬过来，页面不再需要写死颜色和字号。它由 `main.cpp`
+  启动时创建一次，以 `theme` context property 注入（不是 QML 单例，原因
+  见下面的验证记录）。
 - 新增共享组件：`AppHeader`（对应 `AppStatusHeader`，112px、40/24/40/20
   内边距、44px 图标间距、完整的 WiFi/云/HDMI/次输入/USB/配对口状态色
   规则）、`StatusGlyph`（Material Icons 在 Qt 没有，改用 Canvas 画六个
@@ -528,15 +529,21 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
 - `StatusStore` 增加 `GET /status/client` 的 `deviceName`（设备胶囊用），
   并在 `/status/hdmi` 的 `inputs[]` 里补 `bridge`/`isUsbcDp`（VLA11 的
   USB-C DP 图标要和普通输入区分）。
-- `AppShell.qml` 换成 `Theme.colors.background` + `AppHeader`，删掉原来的
+- `AppShell.qml` 换成 `theme.colors.background` + `AppHeader`，删掉原来的
   64px `StatusHeader.qml`；`main.cpp` 的全局字体族改成和 front2 一样的
   `Noto Sans CJK SC → DejaVu Sans → Noto Sans Kannada → Noto Color Emoji`。
 - 开发菜单新增"设计系统"页（`DevDesignPage.qml`），是 token 与组件的
   画廊，不接业务，给真机和截图核对用。
 - **验证**：dev1 上编译通过、`ctest` 2/2、离屏 8 秒无 QML 错误，
   `SIGUSR1` 截图确认头部/字阶/按钮/任务卡/字形/设备胶囊/光晕都正常。
-  中途踩到并修掉：模块内 QML 单例只靠隐式导入会解析成没有属性的类型壳，
-  必须在每个消费文件里显式 `import EdgeFrontQt`。
+- **部署踩坑**：按第一版（QML 单例）部署到 dev1 后，真机截图里整个
+  header 消失。原因是 qmlcachegen 的 AOT 编译把同模块的 QML 单例解析成
+  了类型壳，所有 token 读取都是 `undefined`；解释执行的离屏测试和增量
+  构建的 `build/` 恰好都绕过了这条路径，所以没暴露。改成
+  `main.cpp` 创建对象 + `theme` context property（运行时解析，和
+  `nav`/`statusStore` 同机制）后重新打包部署，真机 header 和设计系统页
+  都正常（48–51 fps），临时用 systemd drop-in 打开 `DevDesignPage.qml`
+  验证后已删除并恢复主页。
 - **尚未做**：页面正文逐页换字阶（现在仍以全局 54px 为基准）、首页按
   front2 布局重排（时钟/轮播/任务卡/左右滑/3D 吉祥物进机器人位）、
   plan/calendar/commitment/voice/通知层。

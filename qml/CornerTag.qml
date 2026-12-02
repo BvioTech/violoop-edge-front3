@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // The coloured category tag flush with a task card's top-right corner:
 // 78 px tall, 36 px side padding, deep-teal fill, rounded along the card's
@@ -11,16 +10,16 @@ Rectangle {
 
     implicitWidth: tagText.implicitWidth + 72
     implicitHeight: 78
-    color: Theme.colors.surfaceTag
+    color: theme.colors.surfaceTag
 
-    topRightRadius: Theme.radii.cornerTag
-    bottomLeftRadius: Theme.radii.cornerTag
+    topRightRadius: theme.radii.cornerTag
+    bottomLeftRadius: theme.radii.cornerTag
 
     Text {
         id: tagText
         anchors.centerIn: parent
         text: root.label
-        color: Theme.colors.text
-        font: Theme.type.headlineSmall
+        color: theme.colors.text
+        font: theme.type.headlineSmall
     }
 }

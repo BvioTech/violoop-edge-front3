@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // The voice-flow backdrop from edge-front2's `ArcGlowBackdrop`: two cyan
 // crescent "light blades" on a near-black field, upper-left and
@@ -9,7 +8,7 @@ import EdgeFrontQt
 Rectangle {
     id: root
 
-    color: Theme.colors.arcGlowBackground
+    color: theme.colors.arcGlowBackground
 
     Canvas {
         anchors.fill: parent

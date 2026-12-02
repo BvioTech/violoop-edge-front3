@@ -26,17 +26,12 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/UpgradeStore.cpp src/UpgradeStore.h
 )
 
-# Theme.qml is a QML singleton (pragma Singleton): register it as such so
-# `Theme.colors…` resolves from every other file in the module. This
-# property must be set before qt_add_qml_module() creates the target.
-set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-
 qt_add_qml_module(violoop_edge_kiosk_qt
     URI EdgeFrontQt
     VERSION 1.0
     QML_FILES
         qml/AppShell.qml
-        qml/Theme.qml
+        qml/DesignTokens.qml
         qml/AppHeader.qml
         qml/StatusGlyph.qml
         qml/DevicePill.qml

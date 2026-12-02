@@ -1,5 +1,4 @@
 import QtQuick
-import EdgeFrontQt
 
 // edge-front2's FilledPillButton / OutlinedPillButton in one QML control:
 // 2 px hairline, 12 px radius, 24 px horizontal / 16 px vertical padding,
@@ -16,22 +15,22 @@ Item {
     // label). Upstream's names, so a port of a page reads the same.
     property string variant: "outlined"
     property string text: ""
-    property color background: Theme.colors.accent
-    property color foreground: variant === "filled" ? Theme.colors.background : Theme.colors.text
+    property color background: theme.colors.accent
+    property color foreground: variant === "filled" ? theme.colors.background : theme.colors.text
 
     signal clicked()
 
-    implicitWidth: label.implicitWidth + Theme.spacing.lg * 2
-    implicitHeight: label.implicitHeight + Theme.spacing.md * 2
+    implicitWidth: label.implicitWidth + theme.spacing.lg * 2
+    implicitHeight: label.implicitHeight + theme.spacing.md * 2
     opacity: enabled ? 1.0 : 0.45
 
     Rectangle {
         id: chrome
         anchors.fill: parent
-        radius: Theme.radii.button
+        radius: theme.radii.button
         color: root.variant === "filled" ? root.background : "transparent"
         border.width: root.variant === "outlined" ? 2 : 0
-        border.color: Theme.colors.borderStrong
+        border.color: theme.colors.borderStrong
     }
 
     Text {
@@ -39,7 +38,7 @@ Item {
         anchors.centerIn: parent
         text: root.text
         color: root.foreground
-        font: Theme.type.labelLarge
+        font: theme.type.labelLarge
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

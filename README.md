@@ -42,8 +42,9 @@
 │                       UnixSignalWatcher/Screenshot（SIGUSR1 截图）、StateDir
 ├── tests/            # 单元测试（QtTest），`ctest --test-dir build`
 ├── qml/              # 所有页面，flat 结构（不用子目录，避免 QML 跨目录
-│                       import/qmldir 问题）。设计 token 在 Theme.qml
-│                       （QML 单例）；共享组件见 AppHeader/StatusGlyph/
+│                       import/qmldir 问题）。设计 token 在 DesignTokens.qml
+│                       （main.cpp 以 `theme` context property 注入）；
+│                       共享组件见 AppHeader/StatusGlyph/
 │                       DevicePill/PillButton/GlowTab/TaskCard/DatePill/
 │                       CornerTag/HiddenTapTarget/ArcGlowBackdrop；
 │                       TestPageFrame.qml 是 19+ 工厂测试子页面共用的外壳；
