@@ -544,6 +544,42 @@ configure 才炸出第二个坑；第二次修复后再触发，整条流水线�
   `nav`/`statusStore` 同机制）后重新打包部署，真机 header 和设计系统页
   都正常（48–51 fps），临时用 systemd drop-in 打开 `DevDesignPage.qml`
   验证后已删除并恢复主页。
-- **尚未做**：页面正文逐页换字阶（现在仍以全局 54px 为基准）、首页按
-  front2 布局重排（时钟/轮播/任务卡/左右滑/3D 吉祥物进机器人位）、
-  plan/calendar/commitment/voice/通知层。
+- **尚未做**：页面正文逐页换字阶（现在仍以全局 54px 为基准）、
+  plan/calendar/commitment/voice/通知层，以及主页左右滑/语音 CTA 的接线
+  （目标页还没有）。
+
+## 2026-12-02（下午）：主页按 edge-front2 布局重排
+
+`qml/HomePage.qml` 从"全屏 3D 吉祥物 + 开发按钮"改成 front2 的首页结构：
+
+- **内容**：32px 页边距的滚动 feed。160px 时钟 + 80px 秒（12h/24h 跟
+  `/settings/display`，来自新的 `src/HomeStore`）；6 页轮播，每页按
+  1100×446 比例、42px 圆角 + `borderSubtle` 细边；下面是建议卡（
+  `/suggestion/list`）和日程卡（`/agenda/list`），有数据才显示，投影规则
+  与 front2 的 `HomeStore.nextTasks` 一致（已执行的一次性任务剔除、
+  upcoming 按时间升序、没有 upcoming 时退回全量）。
+- **3D 吉祥物**：放在 front2 的 220×220 机器人位（top 12 / right 24），
+  相机改为 4.00 / 0.92 / -3°，主视角的 `showFloor` 关掉、背景透明，
+  因为原地板 shader 在近距取景下会铺满整个槽、显出方块；留出的余量也是
+  给会移动的 clip（工作台那段会走到桌子前）用的。点七个区仍然触发
+  `MascotDirector`，1.5 秒内五连击进开发菜单（替换原来的显式"开发"按钮）。
+- **轮播素材**：`assets/home/card_task.png`、`card_case.png` 从 front2 搬来，
+  是专有素材：不进 GPL 二进制，`main.cpp` 以文件 URL 交给 QML，构建时拷到
+  可执行文件旁，deb 里装在 `/opt/.../assets/home/`（改动见 `CMakeLists.txt`、
+  `scripts/build-deb.sh`、`packaging/debian/copyright`、`assets/home/LICENSES.md`）。
+- **PerfOverlay**：不再常驻，只在 `perfRecorder.file` 非空（SIGUSR2 记录中）
+  时显示；它的一秒 Timer 仍然负责给 perfRecorder 供数。
+
+**真机验证（dev1）**：
+
+- 离屏 8 秒无 QML 错误；`ctest` 2/2。
+- 修了三处只有真机才看得到的问题：地板在 220 槽里显成方块（`showFloor`
+  关掉）、`lineHeight: 1.0` 是比例模式不改变 `implicitHeight`（时钟行改成
+  固定 160px 高）、相机太近会裁掉会走动的 clip（后拉到 4.00）。
+- 端到端任务卡：用本机 RPC `agenda.create` 建了一条临时日程，5 秒内主屏幕
+  出现 "Home card check / Scheduled tasks / Today 23:59 / START SOON"，
+  随后 `agenda.delete` 删除，`/agenda/list` 回到空，主页卡片消失。
+- 性能：`SIGUSR2` 记录 9 秒（`idle.sleep`），54.6–59.1 fps，CPU 17–21%，
+  GPU 32–40%，SoC 45–46°C，RSS ≈ 370 MB。
+- **没接**：左右滑进 plan/calendar、纵向滑进 commitment/away、语音 CTA；
+  这些页还不存在，等它们落地后再接，避免假入口。

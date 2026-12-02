@@ -8,16 +8,18 @@
 
 ## 功能
 
-- **主页**：实时渲染的 3D 吉祥物（`qml/HomePage.qml`，Qt Quick3D
-  `RuntimeLoader` 运行时加载 glTF），对应 edge-front2 的待机页
-  `lib/pages/away/away_page.dart`（那边播的是预渲染 MP4）。视角固定，
-  唯一的手势是点击。播哪段动画由
-  `src/MascotDirector` 决定：没事时待机和随机小动作交替，点画面的七个
-  区域（左、左上、右、右上、中、中上、中下）各有不同的反应。后端状态经
+- **主页**：edge-front2 的首页布局（`qml/HomePage.qml`）：160px 时钟、
+  6 页轮播（专有素材，随包安装）、建议/日程任务卡（`/agenda/list`、
+  `/suggestion/list`，`src/HomeStore`），右上角 220×220 的实时 3D 吉祥物
+  （替 front2 的机器人位；Qt Quick3D `RuntimeLoader` 运行时加载 glTF）。
+  播哪段动画由 `src/MascotDirector` 决定：没事时待机和随机小动作交替，
+  点吉祥物的七个区域（左、左上、右、右上、中、中上、中下）各有不同的
+  反应；1.5 秒内五连击进开发菜单（front2 的隐藏入口）。后端状态经
   `src/MascotInputs` 接进来，有离线、等待审批、工作、完成、异常和实时对话，见
   `docs/user-model-spec.md` 的"动画"一节。顶部是 edge-front2 同款 112px
   头（`AppHeader.qml`：左侧 WiFi/云端/HDMI/USB/配对口状态字形，右侧设备
-  胶囊，`/status/client` 的名字），右上角"开发"按钮进开发菜单。
+  胶囊，`/status/client` 的名字）。左右滑进 plan/calendar、纵向滑进
+  commitment/away、语音 CTA 等目标页还没有，这轮没有接。
 - **工厂测试**：19 项测试 + `/stress` 占位。
 - **开发菜单**：工厂测试、调试、版本和升级的入口，以及只给开发/设计核对用的
   "设计系统"页（`DevDesignPage.qml`，token 与共享组件画廊）。
@@ -34,7 +36,7 @@
 ├── CMakeLists.txt
 ├── main.cpp
 ├── src/             # C++：RestClient/SseClient、StatusStore/TestVerdictStore/
-│                       UpgradeStore/NavController；主页用的 ClipPlayer
+│                       UpgradeStore/HomeStore/NavController；主页用的 ClipPlayer
 │                       （播放动画片段）、MascotDirector/ActionCatalog
 │                       （决定播哪一段）、MascotInputs（把后端状态
 │                       交给导演）、SystemStats/PerfRecorder（性能
@@ -48,10 +50,13 @@
 │                       DevicePill/PillButton/GlowTab/TaskCard/DatePill/
 │                       CornerTag/HiddenTapTarget/ArcGlowBackdrop；
 │                       TestPageFrame.qml 是 19+ 工厂测试子页面共用的外壳；
-│                       主页是 HomePage.qml（点击和入口按钮）+ MascotScene.qml
-│                       （模型、灯光、相机）+ PerfOverlay.qml（性能读数）；
+│                       主页是 HomePage.qml（时钟/轮播/任务卡/吉祥物槽）+
+│                       MascotScene.qml（模型、灯光、相机）+ PerfOverlay.qml
+│                       （只在性能记录时显示）；
 │                       DevDesignPage.qml 是 token/组件画廊（开发页）
 ├── assets/
+│   ├── home/          # 首页轮播图（card_task.png/card_case.png），
+│   │                    专有素材，随包安装在可执行文件旁（见 LICENSES.md）
 │   └── away/          # 主页用的 glTF 模型，git-lfs 追踪（见
 │                        .gitattributes）。VIO_DesktopPet.glb 是设计师
 │                        给的吉祥物模型（25 段动画），actions.json 说明
@@ -169,7 +174,9 @@ probe），只换启动脚本，各跑约 1 分钟：
   时出现，和上面的推断一致。
 - 当时两种后端的界面字体不同：Qt 的默认字体族由平台插件决定，wayland 是
   "Sans Serif"（设备上解析成 Noto Sans），eglfs 是 DejaVu，后者更宽，按钮和
-  行距都跟着变。现在 `main.cpp` 统一指定 "Sans Serif"，两边的排版一致
+  行距都跟着变。现在 `main.cpp` 统一指定 `Noto Sans CJK SC → DejaVu Sans
+  → Noto Sans Kannada → Noto Color Emoji`（与 edge-front2 的 AppTheme
+  一致），两边的排版一致
   （dev1 截图对比确认；字形的细微渲染差异还在）。3D 模型本身的渲染看不出
   区别。
 
@@ -198,6 +205,12 @@ probe），只换启动脚本，各跑约 1 分钟：
 - 上板验证：`journalctl -p warning -u violoop-edge-kiosk-qt`。
 
 ## 性能标杆
+
+> 2026-12-02：主页改成 front2 布局、3D 场景缩到右上角 220×220 的槽以后，
+> 下面的表格是**旧的全屏待机页**数据，只作历史参考。新布局在 dev1 用
+> `SIGUSR2` 记录 9 秒（`idle.sleep`）：54.6–59.1 fps，CPU 17–21%，
+> GPU 32–40%，SoC 45–46°C，RSS ≈ 370 MB；记录文件
+> `away-perf-20261202-110605.csv`。
 
 3D 场景（`qml/HomePage.qml`）在真机上的基准数据，以后改模型、灯光或 Qt 版本时
 拿来对比。测于 2026-11-14 09:22–15:22，提交 `f589050`。那时这个场景在
@@ -379,5 +392,11 @@ sudo systemctl enable --now violoop-edge-kiosk-qt.service
   构建时拷到可执行文件旁的 `assets/away/`，deb 里装在
   `/opt/violoop-edge-kiosk-qt/assets/away/`，程序运行时从那里读取
   （`main.cpp` 的 `mascotModelUrl`）。
+- **轮播图也不在 GPL 之内**：`assets/home/card_task.png` /
+  `assets/home/card_case.png` 是从 edge-front2 首页搬来的 BvioTech 专有
+  素材，条款同 `LicenseRef-BvioTech-Proprietary`，见
+  `assets/home/LICENSES.md`。它们同样不打进二进制：构建时拷到可执行文件
+  旁的 `assets/home/`，deb 里装在
+  `/opt/violoop-edge-kiosk-qt/assets/home/`，程序运行时读取。
 - `assets/away/CesiumMan.glb` 是 CC-BY 4.0（Cesium 捐赠，另有 Cesium
   商标条款），不打进发布包。

@@ -10,6 +10,7 @@
 #include <QtQml>
 
 #include "src/ClipPlayer.h"
+#include "src/HomeStore.h"
 #include "src/JournalLog.h"
 #include "src/MascotDirector.h"
 #include "src/MascotInputs.h"
@@ -84,6 +85,7 @@ int main(int argc, char *argv[])
         llmBaseEnv.isEmpty() ? "http://127.0.0.1:8000" : llmBaseEnv));
     auto *sse = new SseClient(&engine);
     auto *status = new StatusStore(rest, &engine);
+    auto *home = new HomeStore(rest, &engine);
     auto *testVerdicts = new TestVerdictStore(rest, &engine);
     auto *upgrade = new UpgradeStore(rest, sse, &engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
@@ -135,6 +137,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("llmRestClient", llmRest);
     engine.rootContext()->setContextProperty("sseClient", sse);
     engine.rootContext()->setContextProperty("statusStore", status);
+    engine.rootContext()->setContextProperty("homeStore", home);
     engine.rootContext()->setContextProperty("testVerdictStore", testVerdicts);
     engine.rootContext()->setContextProperty("upgradeStore", upgrade);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
@@ -148,6 +151,19 @@ int main(int argc, char *argv[])
     if (!QFile::exists(mascotModelPath))
         qWarning() << "main: the mascot model is missing:" << mascotModelPath;
     engine.rootContext()->setContextProperty("mascotModelUrl", QUrl::fromLocalFile(mascotModelPath));
+
+    // Home carousel artwork: proprietary, so files beside the executable
+    // rather than resources in the GPL binary - same rule as the model.
+    const QString homeArtDir =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/assets/home/");
+    const QString cardTaskPath = homeArtDir + QStringLiteral("card_task.png");
+    const QString cardCasePath = homeArtDir + QStringLiteral("card_case.png");
+    for (const QString &path : {cardTaskPath, cardCasePath}) {
+        if (!QFile::exists(path))
+            qWarning() << "main: home artwork is missing:" << path;
+    }
+    engine.rootContext()->setContextProperty("homeCardTaskUrl", QUrl::fromLocalFile(cardTaskPath));
+    engine.rootContext()->setContextProperty("homeCardCaseUrl", QUrl::fromLocalFile(cardCasePath));
 
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed,
@@ -168,6 +184,7 @@ int main(int argc, char *argv[])
     // poller for the whole process, not re-created per page.
     sse->start();
     status->start();
+    home->start();
 
     return app.exec();
 }

@@ -32,6 +32,16 @@ Comment:
  the glass shader and the floor shader, made by BvioTech and released under the same
  license as the program.
 
+Files: assets/home/card_task.png
+ assets/home/card_case.png
+Copyright: 2026 BvioTech
+License: LicenseRef-BvioTech-Proprietary
+Comment:
+ Home carousel artwork from edge-front2, made by BvioTech. Not part of the
+ executable: installed as separate files under
+ /opt/violoop-edge-kiosk-qt/assets/home/ and read at run time as image
+ data. Not covered by the program's GPL license.
+
 Files: assets/away/VIO_DesktopPet.glb
 Copyright: 2026 BvioTech
 License: LicenseRef-BvioTech-Proprietary

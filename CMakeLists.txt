@@ -10,6 +10,7 @@ qt_add_executable(violoop_edge_kiosk_qt
     main.cpp
     src/ActionCatalog.cpp src/ActionCatalog.h
     src/ClipPlayer.cpp src/ClipPlayer.h
+    src/HomeStore.cpp src/HomeStore.h
     src/JournalLog.cpp src/JournalLog.h
     src/MascotDirector.cpp src/MascotDirector.h
     src/MascotInputs.cpp src/MascotInputs.h
@@ -112,6 +113,14 @@ if(NOT MASCOT_MODEL_MAGIC STREQUAL "676c5446")
         "git-lfs content not fetched? (try `git lfs pull`)")
 endif()
 configure_file(assets/away/VIO_DesktopPet.glb assets/away/VIO_DesktopPet.glb COPYONLY)
+
+# The home carousel artwork is BvioTech's proprietary design asset, so it
+# is kept out of the GPL binary for the same reason as the mascot model:
+# copied beside the binary for development builds, and installed beside it
+# by scripts/build-deb.sh for the package. main.cpp passes the file URLs
+# to QML.
+file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets/home
+     DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/assets)
 
 target_link_libraries(violoop_edge_kiosk_qt PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::Quick3D
