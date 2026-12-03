@@ -46,14 +46,17 @@ Item {
 
     // Left cradle centre and cord socket anchors on wall-visortech-base.png
     // (416 x 512 frame) plus 3D handset depth planes.
-    // Sized at 0.77 of dockHeight (~193 px docked, ~200 px hovering) so the 3D
-    // handset fits naturally inside the 214 px visible wall-phone plate rather
-    // than towering over the dock.
-    readonly property real dockedPivotU: 0.345
-    readonly property real dockedPivotV: 0.506
-    readonly property real handsetHeightRatio: 0.77
+    // Sized at 0.74 of dockHeight (~186 px docked, ~193 px hovering) and given
+    // a small sightline compensation (yaw -14 deg, tilt +2.5 deg) while docked
+    // so the off-axis 35 deg perspective camera views the handset plumb and
+    // centred squarely inside the 2D wall plate's upper & lower cradle pads.
+    readonly property real dockedPivotU: 0.350
+    readonly property real dockedPivotV: 0.500
+    readonly property real handsetHeightRatio: 0.74
     readonly property real dockedWorldZ: -1.15
     readonly property real hoverWorldZ: -0.92
+    readonly property real dockedYawDeg: -14.0
+    readonly property real dockedTiltDeg: 2.5
 
     readonly property real baseSocketU: 0.54153
     readonly property real baseSocketV: 0.93265
@@ -175,12 +178,12 @@ Item {
         }
     }
 
-    function updateHandset3D(screenX, screenY, worldZ, yawDeg, tiltDeg) {
+    function updateHandset3D(screenX, screenY, worldZ, yawDeg, tiltDeg, cordTiltDeg) {
         handsetYawDeg = yawDeg
         handsetTiltDeg = tiltDeg
-        // 3D Y-up counter-clockwise tilt (+tiltDeg) equals negative clockwise
+        // 3D Y-up counter-clockwise tilt (+cordTiltDeg) equals negative clockwise
         // angle in WallPhoneCordItem's 2D Y-down coordinates.
-        cordAngleRad = -tiltDeg * Math.PI / 180.0
+        cordAngleRad = -cordTiltDeg * Math.PI / 180.0
 
         const visualScreenX = screenX + slideOffsetX
         const dockCx = dockX + dockWidth * dockedPivotU
@@ -222,7 +225,7 @@ Item {
         floorScale = 1.0
         const dockCx = dockX + dockWidth * dockedPivotU
         const dockCy = dockY + dockHeight * dockedPivotV
-        updateHandset3D(dockCx, dockCy, dockedWorldZ, 0.0, 0.0)
+        updateHandset3D(dockCx, dockCy, dockedWorldZ, dockedYawDeg, dockedTiltDeg, 0.0)
     }
 
     function step(frameTimeSec) {
@@ -273,11 +276,12 @@ Item {
         const recCx = mix(dockCx, targetHoverCx, liftT)
         const recCy = mix(dockCy, targetHoverCy, liftT) + hoverBob
         const recWorldZ = mix(dockedWorldZ, hoverWorldZ, liftT)
-        const recYawDeg = 102.0 * turnT
-        const recTiltDeg = 11.0 * liftT + hoverSwayDeg
+        const recYawDeg = mix(dockedYawDeg, 102.0, turnT)
+        const recTiltDeg = mix(dockedTiltDeg, 11.0, liftT) + hoverSwayDeg
+        const cordTiltDeg = 11.0 * liftT + hoverSwayDeg
 
         lampLit = p >= 0.38
-        updateHandset3D(recCx, recCy, recWorldZ, recYawDeg, recTiltDeg)
+        updateHandset3D(recCx, recCy, recWorldZ, recYawDeg, recTiltDeg, cordTiltDeg)
 
         // Subtle cyan soundwave arcs radiating down-left from the cushions;
         // driven smoothly by progress in both directions so hang-up fades out
