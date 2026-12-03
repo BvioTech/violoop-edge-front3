@@ -288,6 +288,41 @@ private slots:
         QVERIFY(f.director.steadyLamp());
     }
 
+    void localCallYieldsToLiveConversation()
+    {
+        Fixture f;
+        f.attach();
+        f.director.set(MascotDirector::LocalCall);
+        QCOMPARE(f.played().last(), QString("wait"));
+        QVERIFY(f.director.steadyLamp());
+
+        // Goal-completion celebrations still play over the local wall-phone
+        // toggle, release the steady cyan lamp while reacting, and restore it
+        // when returning to the listening pose afterwards.
+        QVERIFY(f.director.cue(MascotDirector::Done));
+        QVERIFY(!f.director.steadyLamp());
+        QTRY_COMPARE(f.played().last(), QString("wait"));
+        QVERIFY(f.director.steadyLamp());
+
+        // Backend alerts (e.g. approval prompt) outrank the local wall-phone
+        // toggle and restore the warm lamp signal.
+        f.director.set(MascotDirector::WaitingUser, "req-1");
+        QCOMPARE(f.played().last(), QString("wait"));
+        QVERIFY(!f.director.steadyLamp());
+        f.director.clear(MascotDirector::WaitingUser);
+        QVERIFY(f.director.steadyLamp());
+
+        // Live backend Conversation also outranks LocalCall and survives when
+        // LocalCall is cleared.
+        f.director.set(MascotDirector::Conversation, "thinking");
+        QCOMPARE(f.played().last(), QString("type"));
+        QVERIFY(!f.director.steadyLamp());
+        f.director.clear(MascotDirector::LocalCall);
+        QCOMPARE(f.played().last(), QString("type"));
+        f.director.clear(MascotDirector::Conversation);
+        QCOMPARE(f.played().last(), QString("rest"));
+    }
+
     void manualLoopsWhateverWasPicked()
     {
         Fixture f;

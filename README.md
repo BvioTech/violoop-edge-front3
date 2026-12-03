@@ -13,8 +13,9 @@
   `/suggestion/list`，`src/HomeStore`），右上角 220×220 的实时 3D 吉祥物
   （替 front2 的机器人位；Qt Quick3D `RuntimeLoader` 运行时加载 glTF）。
   播哪段动画由 `src/MascotDirector` 决定：没事时待机和随机小动作交替，
-  点吉祥物的七个区域（左、左上、右、右上、中、中上、中下）各有不同的
-  反应；1.5 秒内五连击进开发菜单（front2 的隐藏入口）。后端状态经
+  点击右上角吉祥物平滑放大进入全屏（左上角返回箭头退出，右上角科技壁挂电话
+  可切换接听/挂断，全屏下点画面的七个区域各有不同反应）；1.5 秒内五连击
+  首页顶部右侧设备胶囊（`AppHeader.qml` 的 `DevicePill`）进开发菜单。后端状态经
   `src/MascotInputs` 接进来，有离线、等待审批、工作、完成、异常和实时对话，见
   `docs/user-model-spec.md` 的"动画"一节。顶部是 edge-front2 同款 112px
   头（`AppHeader.qml`：左侧 WiFi/云端/HDMI/USB/配对口状态字形，右侧设备

@@ -73,45 +73,60 @@ ApplicationWindow {
         anchors.centerIn: parent
         rotation: -90
 
-        Column {
-            id: col
+        Item {
+            id: stage
             anchors.fill: parent
+
+            // The home page is the bottom of nav's stack (depth 1). It is
+            // created once and only hidden while another page is up, not
+            // loaded through the Loader like the rest: its 3D model takes
+            // about two seconds to load, which would otherwise be spent
+            // again at every return to it. It fills rotatedRoot so its
+            // MascotScene can expand to true full screen (covering the
+            // header band too) without reparenting the View3D or reloading
+            // the model; in normal mode its feed and mascot slot sit below
+            // `topInset`.
+            HomePage {
+                id: homePage
+                anchors.fill: parent
+                topInset: header.height
+                visible: nav.depth === 1
+            }
+
+            Loader {
+                id: pageLoader
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: header.bottom
+                anchors.bottom: parent.bottom
+                source: nav.depth > 1 ? nav.currentPage : ""
+                onSourceChanged: {
+                    if (source != "")
+                        console.log("AppShell: loading", source)
+                }
+                onStatusChanged: {
+                    if (status === Loader.Error)
+                        console.error("AppShell: FAILED to load", source)
+                }
+            }
 
             // edge-front2's shared header band: 112 px, status glyphs on the
             // left (AppHeader/StatusGlyph), device pill on the right, over
-            // the page background - not a separate darker strip.
+            // the page background - not a separate darker strip. Smoothly
+            // fades and lifts away via a Translate transform (keeping
+            // header.bottom stable for pageLoader) as the mascot zooms in.
             AppHeader {
                 id: header
-                width: parent.width
-            }
-
-            Item {
-                width: parent.width
-                height: parent.height - header.height
-
-                // The home page is the bottom of nav's stack (depth 1). It
-                // is created once and only hidden while another page is
-                // up, not loaded through the Loader like the rest: its 3D
-                // model takes about two seconds to load, which would
-                // otherwise be spent again at every return to it. See
-                // HomePage.qml for what it does while hidden.
-                HomePage {
-                    anchors.fill: parent
-                    visible: nav.depth === 1
-                }
-
-                Loader {
-                    id: pageLoader
-                    anchors.fill: parent
-                    source: nav.depth > 1 ? nav.currentPage : ""
-                    onSourceChanged: {
-                        if (source != "")
-                            console.log("AppShell: loading", source)
-                    }
-                    onStatusChanged: {
-                        if (status === Loader.Error)
-                            console.error("AppShell: FAILED to load", source)
-                    }
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: implicitHeight
+                opacity: nav.depth === 1 ? homePage.homeUiOpacity : 1.0
+                visible: opacity > 0.001
+                devEntryEnabled: nav.depth === 1 && !homePage.mascotFullscreen && homePage.fullscreenProgress < 0.05
+                onDevMenuRequested: nav.push("DevMenuPage.qml")
+                transform: Translate {
+                    y: nav.depth === 1 ? -16.0 * (1.0 - homePage.homeUiOpacity) : 0.0
                 }
             }
         }

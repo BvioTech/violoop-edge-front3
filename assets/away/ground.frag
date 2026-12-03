@@ -28,6 +28,6 @@ void MAIN() {
     vec3 spill=led*(.24*ring+.10*pool)*side*power*grain*(1.0-.76*shade);
     float sheen=pow(groundNoise(p*180.0),3.0)*.004*pool*(1.0-.75*shade);
     vec3 result=base+spill+vec3(sheen);
-    float fade=1.0-smoothstep(1.35,2.75,length(p));
+    float fade=(1.0-smoothstep(1.35,2.75,length(p)))*clamp(floorOpacity,0.0,1.0);
     FRAGCOLOR=vec4(pow(clamp(result,vec3(0.0),vec3(1.0)),vec3(1.0/2.2)),fade);
 }

@@ -34,6 +34,7 @@ import EdgeFrontQt.Core
 // ../docs/user-model-spec.md.
 View3D {
     id: scene
+    camera: mainCamera
 
     // The camera: 35 degrees of vertical field of view, at
     // (0, 1.10, 5.10), pitched -5.7 degrees, the model facing it
@@ -62,6 +63,181 @@ View3D {
     // 220 px slot it would cover most of the view with its own dark glow and
     // read as a square. The slot turns it off and keeps just the character.
     property bool showFloor: true
+    // Scales the floor footprint while keeping it anchored on the ground
+    // (used when Vio hops up toward the wall phone and returns).
+    property real floorScale: 1.0
+    // Fades the floor glow smoothly during the home <-> fullscreen hero zoom.
+    property real floorOpacity: 1.0
+    // World-space offset applied to the character and its scoped lights
+    // together so Vio can move toward the back wall without altering light
+    // attenuation or lifting the floor off the ground.
+    property vector3d rigOffset: Qt.vector3d(0, 0, 0)
+    // Top of Vio's helmet cap in bind-pose meters (calibrated against the
+    // 1240 x 1080 fullscreen camera and wall-call contact screenshot).
+    readonly property vector3d restCrownLocal: Qt.vector3d(0, 1.54, 0)
+
+    // Real 3D detachable wall-phone handset (exported from design-source
+    // wall-phone.blend, unit height = 1.0 m; at yaw = 0 pads face -Z into the
+    // wall dock, smooth ceramic spine faces +Z toward viewer).
+    property url wallHandsetModelSource: callWallReceiverModelUrl
+    property bool showWallHandset: false
+    property vector3d wallHandsetPosition: Qt.vector3d(1.4, 1.7, -1.15)
+    property real wallHandsetScale: 0.9
+    property real wallHandsetYaw: 0.0
+    property real wallHandsetTilt: 0.0
+    property Model wallHandsetModel: null
+    // Exact local-space anchors from assets/call/wall-phone-receiver.glb:
+    //  - wallHandsetSocketLocal: centre of "Flush handset port" on the bottom
+    //  - wallHandsetWaveLocal: midpoint just in front of the ear/mouth cushions
+    readonly property vector3d wallHandsetSocketLocal: Qt.vector3d(0.0275, -0.4596, -0.0204)
+    readonly property vector3d wallHandsetWaveLocal: Qt.vector3d(-0.025, 0.0, -0.22)
+
+    // Projects a 2D pixel (screenX, screenY) onto the world plane z = worldZ
+    // along the active PerspectiveCamera ray, returning { point, rayDist, tanHalf }.
+    function screenToWorldOnZPlane(screenX, screenY, worldZ) {
+        const th = scene.cameraPitch * Math.PI / 180.0
+        const fy = Math.sin(th)
+        const fz = -Math.cos(th)
+        const uy = Math.cos(th)
+        const uz = Math.sin(th)
+        const tanHalf = Math.tan((mainCamera.fieldOfView * 0.5) * Math.PI / 180.0)
+
+        const rx = ((screenX - scene.width * 0.5) / (scene.height * 0.5)) * tanHalf
+        const ry = ((scene.height * 0.5 - screenY) / (scene.height * 0.5)) * tanHalf
+
+        const dx = rx
+        const dy = fy + ry * uy
+        const dz = fz + ry * uz
+        if (Math.abs(dz) < 1e-5)
+            return null
+
+        const t = (worldZ - scene.cameraDistance) / dz
+        return {
+            point: Qt.vector3d(t * dx, scene.cameraHeight + t * dy, worldZ),
+            rayDist: t,
+            tanHalf: tanHalf
+        }
+    }
+
+    // Computes the 3D handset's rigid world transform (fixed physical size
+    // calibrated at the docked cradle center on dockedWorldZ so lifting forward
+    // in Z enlarges it purely via real 3D perspective) and synchronously
+    // projects its bottom cord socket and cushion-front wave origin into 2D
+    // View3D pixels with zero frame lag.
+    function computeWallHandsetPose(screenX, screenY, worldZ, dockScreenX, dockScreenY, dockedHeightPx, dockedWorldZ, yawDeg, tiltDeg) {
+        if (scene.width <= 0 || scene.height <= 0)
+            return null
+
+        const cur = scene.screenToWorldOnZPlane(screenX, screenY, worldZ)
+        const dockRef = scene.screenToWorldOnZPlane(dockScreenX, dockScreenY, dockedWorldZ)
+        if (!cur || !dockRef || dockRef.rayDist <= 0.1)
+            return null
+
+        const physicalHeight = (dockedHeightPx / scene.height) * (2.0 * dockRef.rayDist * dockRef.tanHalf)
+        const pos = cur.point
+        const yawRad = yawDeg * Math.PI / 180.0
+        const tiltRad = tiltDeg * Math.PI / 180.0
+        const cy = Math.cos(yawRad)
+        const sy = Math.sin(yawRad)
+        const cz = Math.cos(tiltRad)
+        const sz = Math.sin(tiltRad)
+
+        function projectLocal(v) {
+            // Matches nested Node hierarchy: R_z(tilt) * R_y(yaw) * (scale * v) + pos
+            const x1 = v.x * cy + v.z * sy
+            const y1 = v.y
+            const z1 = -v.x * sy + v.z * cy
+            const x2 = x1 * cz - y1 * sz
+            const y2 = x1 * sz + y1 * cz
+            const worldPt = Qt.vector3d(
+                pos.x + physicalHeight * x2,
+                pos.y + physicalHeight * y2,
+                pos.z + physicalHeight * z1
+            )
+            const mapped = scene.mapFrom3DScene(worldPt)
+            return Qt.point(mapped.x, mapped.y)
+        }
+
+        return {
+            position: pos,
+            scale: physicalHeight,
+            socketScreen: projectLocal(scene.wallHandsetSocketLocal),
+            waveScreen: projectLocal(scene.wallHandsetWaveLocal)
+        }
+    }
+
+    function findFirstModel(node) {
+        if (node instanceof Model)
+            return node
+        for (let i = 0; i < node.children.length; ++i) {
+            const found = scene.findFirstModel(node.children[i])
+            if (found)
+                return found
+        }
+        return null
+    }
+
+    // Projects Vio's live helmet crown (including animated root + helmet
+    // bone translations and rotations) into View3D 2D coordinates.
+    function crownWorldPoint(includeRigOffset) {
+        if (scene.helmetBone && scene.crownCalibrated) {
+            const scenePt = scene.helmetBone.mapPositionToScene(scene.crownInHelmet)
+            if (includeRigOffset)
+                return scenePt
+            return Qt.vector3d(
+                scenePt.x - scene.rigOffset.x,
+                scenePt.y - scene.rigOffset.y,
+                scenePt.z - scene.rigOffset.z
+            )
+        }
+        const rootOff = scene.motionRoot ? scene.motionRoot.position : Qt.vector3d(0, 0, 0)
+        const rigOff = includeRigOffset ? scene.rigOffset : Qt.vector3d(0, 0, 0)
+        return Qt.vector3d(
+            rigOff.x + rootOff.x + scene.restCrownLocal.x,
+            rigOff.y + rootOff.y + scene.restCrownLocal.y,
+            rigOff.z + rootOff.z + scene.restCrownLocal.z
+        )
+    }
+
+    function crownScreenPoint(includeRigOffset) {
+        const mapped = scene.mapFrom3DScene(scene.crownWorldPoint(includeRigOffset))
+        return Qt.point(mapped.x, mapped.y)
+    }
+
+    // Computes the 3D rigOffset that places Vio's live helmet crown at
+    // (targetX, targetY) in View3D pixels with visual perspective scale
+    // `targetScale` (<= 1.0) while keeping mascotRig.scale == (1, 1, 1).
+    function computeRigOffset(targetX, targetY, targetScale) {
+        if (scene.width <= 0 || scene.height <= 0 || targetScale <= 0.05)
+            return Qt.vector3d(0, 0, 0)
+        const p0 = scene.crownWorldPoint(false)
+        const p0x = p0.x
+        const p0y = p0.y
+        const p0z = p0.z
+
+        const th = scene.cameraPitch * Math.PI / 180.0
+        const fy = Math.sin(th)
+        const fz = -Math.cos(th)
+        const uy = Math.cos(th)
+        const uz = Math.sin(th)
+        const tanHalf = Math.tan((mainCamera.fieldOfView * 0.5) * Math.PI / 180.0)
+
+        const vy = p0y - scene.cameraHeight
+        const vz = p0z - scene.cameraDistance
+        const d0 = vy * fy + vz * fz
+        if (d0 <= 0.1)
+            return Qt.vector3d(0, 0, 0)
+
+        const d1 = d0 / targetScale
+        const mPerPx = (2.0 * d1 * tanHalf) / scene.height
+        const ndx = targetX - scene.width * 0.5
+        const ndy = scene.height * 0.5 - targetY
+
+        const p1x = ndx * mPerPx
+        const p1y = scene.cameraHeight + d1 * fy + ndy * mPerPx * uy
+        const p1z = scene.cameraDistance + d1 * fz + ndy * mPerPx * uz
+        return Qt.vector3d(p1x - p0x, p1y - p0y, p1z - p0z)
+    }
 
     // The model to show. A property so that a different file can be put
     // in without editing the loader (the user-supplied-model feature in
@@ -250,6 +426,9 @@ View3D {
     property Model accessoryModel: null
     property Node lightCue: null
     property Node motionRoot: null
+    property Node helmetBone: null
+    property vector3d crownInHelmet: Qt.vector3d(0, 0, 0)
+    property bool crownCalibrated: false
     readonly property real lightPower: lightCue && !steadyLamp ? lightCue.x : 0.5
     readonly property real warmth: lightCue && !steadyLamp ? lightCue.y : 0
     readonly property bool offline: warmth < -0.5
@@ -259,7 +438,7 @@ View3D {
     function findRig() {
         let body = null, display = null, cue = null
         let bodyGuess = null, displayGuess = null, cueGuess = null, glass = null
-        let notebook = null, accessory = null, root = null
+        let notebook = null, accessory = null, root = null, helmet = null
         function visit(node) {
             if (node.objectName === "VioLightCue")
                 cue = node
@@ -300,6 +479,7 @@ View3D {
                        && node.parent && node.parent.parent) {
                 // (The eyes carry markers of their own at 12.177 and
                 // 12.178.)
+                helmet = node.parent
                 root = node.parent.parent
             }
             for (let i = 0; i < node.children.length; ++i)
@@ -313,6 +493,21 @@ View3D {
         notebookModel = notebook
         accessoryModel = accessory
         motionRoot = root
+        helmetBone = helmet
+        crownCalibrated = false
+        if (helmetBone) {
+            const rootOff = motionRoot ? motionRoot.position : Qt.vector3d(0, 0, 0)
+            const restSceneCrown = Qt.vector3d(
+                rigOffset.x + rootOff.x + restCrownLocal.x,
+                rigOffset.y + rootOff.y + restCrownLocal.y,
+                rigOffset.z + rootOff.z + restCrownLocal.z
+            )
+            const localCrown = helmetBone.mapPositionFromScene(restSceneCrown)
+            if (isFinite(localCrown.x) && isFinite(localCrown.y) && isFinite(localCrown.z)) {
+                crownInHelmet = localCrown
+                crownCalibrated = true
+            }
+        }
 
         // The designer's treatment of the face and the visor, as in their
         // qt/VioModel.qml. The face reflects its own small probe and its
@@ -390,7 +585,7 @@ View3D {
     }
 
     PerspectiveCamera {
-        id: camera
+        id: mainCamera
         position: scene.cameraPosition
         eulerRotation.x: scene.cameraPitch
         fieldOfView: 35
@@ -414,11 +609,12 @@ View3D {
         source: "#Rectangle"
         y: -0.009
         eulerRotation.x: -90
-        scale: Qt.vector3d(0.056, 0.056, 0.056)
+        scale: Qt.vector3d(0.056 * scene.floorScale, 0.056 * scene.floorScale, 0.056 * scene.floorScale)
         materials: CustomMaterial {
             property vector3d petOffset: scene.motionRoot ? scene.motionRoot.position : Qt.vector3d(0, 0, 0)
             property real signalPower: scene.lightPower
             property real signalWarmth: scene.warmth
+            property real floorOpacity: scene.floorOpacity
             shadingMode: CustomMaterial.Unshaded
             sourceBlend: CustomMaterial.SrcAlpha
             destinationBlend: CustomMaterial.OneMinusSrcAlpha
@@ -443,105 +639,175 @@ View3D {
     // environment probe alone, and the dark metal shell and the hands
     // show little without it (on dev1: near black).
     //
-    // The laptop of the "working" clip. Off unless the model has one: a
-    // light without a scope would light everything.
-    DirectionalLight {
-        scope: scene.notebookModel
-        visible: scene.notebookModel !== null
-        eulerRotation: Qt.vector3d(-24, -18, 0)
-        color: "#e9edf5"
-        brightness: 2.80
+    // Group the character and its scoped lights together so translating
+    // `mascotRig` toward the back wall moves Vio without shifting its local
+    // point-light shading or lifting the floor off the ground.
+    Node {
+        id: mascotRig
+        position: scene.rigOffset
+
+        // The laptop of the "working" clip. Off unless the model has one: a
+        // light without a scope would light everything.
+        DirectionalLight {
+            scope: scene.notebookModel
+            visible: scene.notebookModel !== null
+            eulerRotation: Qt.vector3d(-24, -18, 0)
+            color: "#e9edf5"
+            brightness: 2.80
+        }
+
+        // That clip's monitors and mug.
+        DirectionalLight {
+            scope: scene.accessoryModel
+            visible: scene.accessoryModel !== null
+            eulerRotation: Qt.vector3d(-27, -25, 0)
+            color: "#e9edf5"
+            brightness: 1.10
+        }
+
+        // Face key.
+        DirectionalLight {
+            scope: scene.displayModel
+            eulerRotation: Qt.vector3d(-26, 49, 0)
+            color: "#e6e5f3"
+            brightness: 2.75
+            ambientColor: "#0a0c12"
+        }
+
+        // Rim on the shell and the round hands.
+        DirectionalLight {
+            scope: scene.bodyModel
+            eulerRotation: Qt.vector3d(-36, -125, 0)
+            color: "#b7cfea"
+            brightness: 0.30
+        }
+
+        // Face fill from the front.
+        DirectionalLight {
+            scope: scene.displayModel
+            eulerRotation: Qt.vector3d(-20, -12, 0)
+            color: "#e8e9f1"
+            brightness: 0.38
+        }
+
+        // Lamp light coming back off the floor.
+        PointLight {
+            scope: scene.bodyModel
+            position: Qt.vector3d(-0.44, 0.09, 0.76)
+            color: scene.spill
+            brightness: 0.30 + 2.15 * scene.lightPower
+            constantFade: 1
+            linearFade: 0
+            quadraticFade: 12
+        }
+
+        // Fill on the round hands and the shell.
+        PointLight {
+            scope: scene.bodyModel
+            position: Qt.vector3d(0.67, 0.41, 1.17)
+            color: "#80abc9"
+            brightness: 0.87
+            constantFade: 1
+            linearFade: 0
+            quadraticFade: 6.5
+        }
+
+        // Lamp light coming back inside the visor.
+        PointLight {
+            scope: scene.displayModel
+            position: Qt.vector3d(-0.27, 0.68, 0.91)
+            color: scene.spill
+            brightness: 0.12 + 0.82 * scene.lightPower
+            constantFade: 1
+            quadraticFade: 10
+        }
+
+        RuntimeLoader {
+            id: loader
+            source: scene.loadStarted ? scene.modelSource : ""
+            onStatusChanged: {
+                scene.bodyModel = null
+                scene.displayModel = null
+                scene.glassModel = null
+                scene.notebookModel = null
+                scene.accessoryModel = null
+                scene.lightCue = null
+                scene.motionRoot = null
+                scene.helmetBone = null
+                scene.crownCalibrated = false
+                scene.lampUpdates = []
+                scene.steadyLampHolder = null
+                scene.steadyLampMesh = null
+                scene.clips.detach()
+                if (status === RuntimeLoader.Success) {
+                    scene.findRig()
+                    scene.clips.attach(loader)
+                    scene.hideCollapsedNodes()
+                    scene.framesToWait = 600
+                } else if (status === RuntimeLoader.Error) {
+                    scene.loadState = "error"
+                    console.error("MascotScene: RuntimeLoader failed to load", source, "-", errorString)
+                }
+            }
+        }
     }
 
-    // That clip's monitors and mug.
-    DirectionalLight {
-        scope: scene.accessoryModel
-        visible: scene.accessoryModel !== null
-        eulerRotation: Qt.vector3d(-27, -25, 0)
-        color: "#e9edf5"
-        brightness: 1.10
-    }
+    // Real 3D detachable wall-phone handset inside the same View3D so it shares
+    // the studio IBL probe, perspective camera, and hardware depth buffer with
+    // Vio (zero clipping when Vio wanders right, true single-axis 3D turn).
+    // Always kept at full opaque PBR shading (opacity 1.0) and revealed by
+    // sliding smoothly from off-screen right so glTF Opaque materials never
+    // pop or flash between transparent and opaque render passes.
+    Node {
+        id: wallHandsetRig
+        visible: scene.showWallHandset
 
-    // Face key.
-    DirectionalLight {
-        scope: scene.displayModel
-        eulerRotation: Qt.vector3d(-26, 49, 0)
-        color: "#e6e5f3"
-        brightness: 2.75
-        ambientColor: "#0a0c12"
-    }
+        // Dedicated studio lights scoped strictly to the handset mesh (mirrors
+        // wall-phone.blend's key, softbox fill, and right rim reflectors) with
+        // a subtle petrol-teal ambient lift so the ceramic body matches the
+        // wall dock's luminous teal finish instead of darkening in shadow.
+        DirectionalLight {
+            scope: scene.wallHandsetModel
+            visible: wallHandsetRig.visible && scene.wallHandsetModel !== null
+            eulerRotation: Qt.vector3d(-26, -30, 0)
+            color: "#e2f5fa"
+            ambientColor: "#14343e"
+            brightness: 2.05
+        }
 
-    // Rim on the shell and the round hands.
-    DirectionalLight {
-        scope: scene.bodyModel
-        eulerRotation: Qt.vector3d(-36, -125, 0)
-        color: "#b7cfea"
-        brightness: 0.30
-    }
+        DirectionalLight {
+            scope: scene.wallHandsetModel
+            visible: wallHandsetRig.visible && scene.wallHandsetModel !== null
+            eulerRotation: Qt.vector3d(-14, 38, 0)
+            color: "#b4e2ee"
+            brightness: 1.15
+        }
 
-    // Face fill from the front.
-    DirectionalLight {
-        scope: scene.displayModel
-        eulerRotation: Qt.vector3d(-20, -12, 0)
-        color: "#e8e9f1"
-        brightness: 0.38
-    }
+        // Nested pivot splits screen-plane Z tilt (outer) from local vertical
+        // Y turn (inner), guaranteeing zero Euler-order ambiguity.
+        Node {
+            id: wallHandsetPivot
+            position: scene.wallHandsetPosition
+            scale: Qt.vector3d(scene.wallHandsetScale, scene.wallHandsetScale, scene.wallHandsetScale)
+            eulerRotation.z: scene.wallHandsetTilt
 
-    // Lamp light coming back off the floor.
-    PointLight {
-        scope: scene.bodyModel
-        position: Qt.vector3d(-0.44, 0.09, 0.76)
-        color: scene.spill
-        brightness: 0.30 + 2.15 * scene.lightPower
-        constantFade: 1
-        linearFade: 0
-        quadraticFade: 12
-    }
+            Node {
+                id: wallHandsetSpin
+                eulerRotation.y: scene.wallHandsetYaw
 
-    // Fill on the round hands and the shell.
-    PointLight {
-        scope: scene.bodyModel
-        position: Qt.vector3d(0.67, 0.41, 1.17)
-        color: "#80abc9"
-        brightness: 0.87
-        constantFade: 1
-        linearFade: 0
-        quadraticFade: 6.5
-    }
-
-    // Lamp light coming back inside the visor.
-    PointLight {
-        scope: scene.displayModel
-        position: Qt.vector3d(-0.27, 0.68, 0.91)
-        color: scene.spill
-        brightness: 0.12 + 0.82 * scene.lightPower
-        constantFade: 1
-        quadraticFade: 10
-    }
-
-    RuntimeLoader {
-        id: loader
-        source: scene.loadStarted ? scene.modelSource : ""
-        onStatusChanged: {
-            scene.bodyModel = null
-            scene.displayModel = null
-            scene.glassModel = null
-            scene.notebookModel = null
-            scene.accessoryModel = null
-            scene.lightCue = null
-            scene.motionRoot = null
-            scene.lampUpdates = []
-            scene.steadyLampHolder = null
-            scene.steadyLampMesh = null
-            scene.clips.detach()
-            if (status === RuntimeLoader.Success) {
-                scene.findRig()
-                scene.clips.attach(loader)
-                scene.hideCollapsedNodes()
-                scene.framesToWait = 600
-            } else if (status === RuntimeLoader.Error) {
-                scene.loadState = "error"
-                console.error("MascotScene: RuntimeLoader failed to load", source, "-", errorString)
+                RuntimeLoader {
+                    id: wallHandsetLoader
+                    source: scene.loadStarted ? scene.wallHandsetModelSource : ""
+                    onStatusChanged: {
+                        scene.wallHandsetModel = null
+                        if (status === RuntimeLoader.Success) {
+                            scene.wallHandsetModel = scene.findFirstModel(wallHandsetLoader)
+                            console.log("MascotScene: 3D wall handset ready -", scene.wallHandsetModel)
+                        } else if (status === RuntimeLoader.Error) {
+                            console.error("MascotScene: failed to load 3D wall handset", source, "-", errorString)
+                        }
+                    }
+                }
             }
         }
     }

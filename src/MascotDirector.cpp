@@ -13,6 +13,7 @@ QString conditionKey(MascotDirector::Condition condition)
     case MascotDirector::WaitingUser: return QStringLiteral("waiting_user");
     case MascotDirector::Manual:
     case MascotDirector::Conversation:
+    case MascotDirector::LocalCall:
     case MascotDirector::Working:
         break; // not looked up by key, see conditionChoice()
     }
@@ -72,7 +73,7 @@ bool MascotDirector::cue(Cue cue)
     if (m_mode == Reacting && !m_interruptible)
         return false;
     if (cue == Done) {
-        if (!m_conditions.isEmpty() && m_conditions.firstKey() < Working)
+        if (!m_conditions.isEmpty() && m_conditions.firstKey() < LocalCall)
             return false;
     } else if (!m_conditions.isEmpty()) {
         return false;
@@ -84,6 +85,7 @@ bool MascotDirector::cue(Cue cue)
     const QString clip = cue == TouchMiddle ? clips.at(m_touchMiddleCount++ % clips.size()) : clips.first();
     m_interruptible = cue == Welcome;
     start(Reacting, clip, false, true);
+    updateSteadyLamp();
     return true;
 }
 
@@ -115,9 +117,15 @@ void MascotDirector::stageDetached()
 void MascotDirector::resolve()
 {
     resolveClip();
+    updateSteadyLamp();
+}
+
+void MascotDirector::updateSteadyLamp()
+{
     const bool steady = m_mode == FollowingCondition && !m_conditions.isEmpty()
-        && m_conditions.firstKey() == Conversation
-        && m_conditions.first() == QLatin1String("listening");
+        && ((m_conditions.firstKey() == Conversation
+             && m_conditions.first() == QLatin1String("listening"))
+            || m_conditions.firstKey() == LocalCall);
     if (steady != m_steadyLamp) {
         m_steadyLamp = steady;
         emit steadyLampChanged();
@@ -216,6 +224,10 @@ MascotDirector::Choice MascotDirector::conditionChoice(Condition condition)
                 choice.after = m_catalog.idleBase;
             }
         }
+        if (choice.clip.isEmpty())
+            choice.clip = m_catalog.idleBase;
+    } else if (condition == LocalCall) {
+        choice.clip = m_catalog.conditionClips.value(conditionKey(WaitingUser));
         if (choice.clip.isEmpty())
             choice.clip = m_catalog.idleBase;
     } else {
