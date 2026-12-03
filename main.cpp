@@ -26,6 +26,7 @@
 #include "src/TestVerdictStore.h"
 #include "src/UnixSignalWatcher.h"
 #include "src/UpgradeStore.h"
+#include "src/WallPhoneCordItem.h"
 
 #include <signal.h>
 
@@ -53,6 +54,8 @@ int main(int argc, char *argv[])
 
     // Instantiated by qml/MascotScene.qml, one per loaded model.
     qmlRegisterType<ClipPlayer>("EdgeFrontQt.Core", 1, 0, "ClipPlayer");
+    // Hardware-accelerated GPU scene-graph item for the wall-phone coiled cord.
+    qmlRegisterType<WallPhoneCordItem>("EdgeFrontQt.Core", 1, 0, "WallPhoneCordItem");
     // For MascotDirector's enums (Mascot.Working, Mascot.TouchLeft, ...);
     // the one instance is `mascot`, below.
     qmlRegisterUncreatableType<MascotDirector>("EdgeFrontQt.Core", 1, 0, "Mascot",
@@ -164,6 +167,15 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("systemStats", systemStats);
     engine.rootContext()->setContextProperty("perfRecorder", perfRecorder);
     engine.rootContext()->setContextProperty("mascot", mascot);
+    // For unattended screenshot checks of the expanded full-screen mascot
+    // view and its wall-phone call state (mirrors EDGE_KIOSK_OPEN_PAGE /
+    // EDGE_KIOSK_PREVIEW_PROMPT).
+    engine.rootContext()->setContextProperty(
+        "initialMascotFullscreen",
+        qEnvironmentVariableIntValue("EDGE_KIOSK_MASCOT_FULLSCREEN") != 0);
+    engine.rootContext()->setContextProperty(
+        "initialWallCallActive",
+        qEnvironmentVariableIntValue("EDGE_KIOSK_WALL_CALL") != 0);
     // The mascot model is a file beside the executable, not a resource
     // inside it: it is proprietary and has to stay out of this GPL binary
     // (see CMakeLists.txt). qml/MascotScene.qml loads it from this URL.
@@ -204,6 +216,22 @@ int main(int argc, char *argv[])
                                              QUrl::fromLocalFile(promptAlertHeroPath));
     engine.rootContext()->setContextProperty("promptMascotUrl",
                                              QUrl::fromLocalFile(promptMascotPath));
+
+    // Full-screen wall-phone call assets (base plate image + 3D detachable
+    // receiver glTF): proprietary design assets kept beside the executable.
+    const QString callArtDir =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/assets/call/");
+    const QString callWallBasePath = callArtDir + QStringLiteral("wall-visortech-base.png");
+    const QString callWallReceiverModelPath =
+        callArtDir + QStringLiteral("wall-phone-receiver.glb");
+    for (const QString &path : {callWallBasePath, callWallReceiverModelPath}) {
+        if (!QFile::exists(path))
+            qWarning() << "main: call asset is missing:" << path;
+    }
+    engine.rootContext()->setContextProperty("callWallBaseUrl",
+                                             QUrl::fromLocalFile(callWallBasePath));
+    engine.rootContext()->setContextProperty("callWallReceiverModelUrl",
+                                             QUrl::fromLocalFile(callWallReceiverModelPath));
 
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed,

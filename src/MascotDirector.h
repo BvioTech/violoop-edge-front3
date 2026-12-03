@@ -68,6 +68,11 @@ public:
         Offline,
         Error,
         WaitingUser,
+        // Local wall-phone UI toggle: keeps the mascot in the calm listening
+        // pose with a steady cyan lamp while the wall-phone call is active,
+        // without suppressing live conversations or backend alerts (Offline /
+        // Error / WaitingUser).
+        LocalCall,
         // The context names the goal being worked on. Each new goal gets
         // the next of the catalog's work clips and keeps it for as long
         // as it is the goal, also across interruptions by the conditions
@@ -142,6 +147,7 @@ private:
 
     void resolve();
     void resolveClip();
+    void updateSteadyLamp();
     void start(Mode mode, const QString &clip, bool loop, bool timed);
     void onTimeout();
     Choice conditionChoice(Condition condition);

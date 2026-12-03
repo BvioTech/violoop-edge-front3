@@ -5,10 +5,10 @@ import EdgeFrontQt.Core
 // The home page, laid out like edge-front2's `lib/pages/home/home_page.dart`:
 // a large 13:40 clock, the artwork carousel, and the suggestion / scheduled
 // task cards underneath, over a scrollable feed. The 3D mascot takes the
-// place of front2's 220 x 220 robot picture in the top-right corner - the
-// same slot, the same five-taps-within-1.5s hidden way into the developer
-// menu (front2's `_DevTapTarget`), plus the seven touch zones the designer
-// drew for this model.
+// place of front2's 220 x 220 robot picture in the top-right corner; tapping
+// it expands smoothly into full-screen mode with the seven touch zones and
+// wall-phone call interaction, while the five-taps-within-1.5s hidden entry
+// into the developer menu lives on AppHeader's DevicePill.
 //
 // Not here yet, deliberately (their destination pages do not exist in this
 // app): the horizontal swipe into plan/calendar, the vertical swipes into
@@ -23,6 +23,72 @@ import EdgeFrontQt.Core
 // coming back does not load the model again.
 Item {
     id: root
+
+    // Reserved top band for AppShell's shared AppHeader while in normal home
+    // mode. When `mascotFullscreen` is true, the mascot smoothly expands
+    // across the entire 1240 x 1080 root (including this band) without
+    // reloading the 3D model or interrupting the active animation clip.
+    property real topInset: 0
+    property bool mascotFullscreen: initialMascotFullscreen
+    // Continuous 0 (home slot) -> 1 (full-screen) transition driver.
+    property real fullscreenProgress: initialMascotFullscreen ? 1.0 : 0.0
+    // True throughout the opening/closing flight so the View3D keeps a fixed
+    // 1240 x 1080 backing FBO and animates via a pure GPU 2D transform
+    // instead of reallocating the MSAA render target every frame.
+    readonly property bool fullscreenLayerActive: root.mascotFullscreen || root.fullscreenProgress > 0.001
+    // Coordinated opacity & reveal ramps:
+    //  - Home feed & AppHeader recede swiftly during the first 55% of travel.
+    //  - Back arrow fades in during the last 55%.
+    //  - Wall phone (2D dock + GPU cord + 3D handset) slides in as one opaque
+    //    unit from off-screen right during the last 45% (0.55 -> 1.0) so the
+    //    3D glTF Opaque material never pops/flashes between alpha passes.
+    //  - 3D floor glow blooms softly after the mascot clears the top-right corner.
+    readonly property real homeUiOpacity: Math.max(0.0, Math.min(1.0, 1.0 - root.fullscreenProgress / 0.55))
+    readonly property real fullscreenBackdropOpacity: Math.max(0.0, Math.min(1.0, root.fullscreenProgress / 0.65))
+    readonly property real fullscreenControlsOpacity: Math.max(0.0, Math.min(1.0, (root.fullscreenProgress - 0.45) / 0.55))
+    readonly property real wallPhoneSlideProgress: Math.max(0.0, Math.min(1.0, (root.fullscreenProgress - 0.55) / 0.45))
+    readonly property real wallPhoneSlideX: 460.0 * (1.0 - root.wallPhoneSlideProgress)
+    readonly property bool wallPhoneVisible: root.fullscreenLayerActive && root.wallPhoneSlideProgress > 0.001
+    readonly property real fullscreenFloorOpacity: Math.max(0.0, Math.min(1.0, (root.fullscreenProgress - 0.35) / 0.65))
+
+    readonly property int mascotSlotSize: 220
+    readonly property int mascotSlotTopMargin: 12
+    readonly property int mascotSlotRightMargin: 24
+
+    // Hero transform anchors matching Vio's exact visual size & body centre
+    // in the 220 x 220 home slot (camera 4.00 / 0.92 / -3 deg) to its render
+    // inside the 1240 x 1080 full-screen View3D (camera 5.10 / 1.10 / -5.7 deg)
+    // so frame 0 of the zoom has zero size or position jump.
+    readonly property real heroStartScale: root.height > 0
+                                           ? (root.mascotSlotSize / root.height) * (5.10 / 4.00)
+                                           : 0.26
+    readonly property real heroSlotCenterX: root.width - root.mascotSlotRightMargin - root.mascotSlotSize * 0.5
+    readonly property real heroSlotCenterY: root.topInset + root.mascotSlotTopMargin + root.mascotSlotSize * 0.5 - 7.8
+    readonly property real heroFsCenterX: root.width * 0.5
+    readonly property real heroFsCenterY: root.height * 0.5 - root.height * (69.8 / 1080.0)
+    readonly property real heroStartTx: root.heroSlotCenterX - root.heroFsCenterX * root.heroStartScale
+    readonly property real heroStartTy: root.heroSlotCenterY - root.heroFsCenterY * root.heroStartScale
+    readonly property real heroScale: root.heroStartScale + (1.0 - root.heroStartScale) * root.fullscreenProgress
+    readonly property real heroTx: root.heroStartTx * (1.0 - root.fullscreenProgress)
+    readonly property real heroTy: root.heroStartTy * (1.0 - root.fullscreenProgress)
+
+    NumberAnimation {
+        id: fullscreenTransition
+        target: root
+        property: "fullscreenProgress"
+        duration: root.mascotFullscreen ? 480 : 380
+        easing.type: root.mascotFullscreen ? Easing.OutQuart : Easing.InOutCubic
+    }
+
+    onMascotFullscreenChanged: {
+        fullscreenTransition.stop()
+        if (!root.visible) {
+            root.fullscreenProgress = root.mascotFullscreen ? 1.0 : 0.0
+            return
+        }
+        fullscreenTransition.to = root.mascotFullscreen ? 1.0 : 0.0
+        fullscreenTransition.start()
+    }
 
     // Clock --------------------------------------------------------------
     // Ticked once a second rather than bound to a Qt time source: the
@@ -116,8 +182,13 @@ Item {
         }
     }
     onVisibleChanged: {
-        if (!visible)
+        if (!visible) {
+            fullscreenTransition.stop()
             scene.clips.stop()
+            wallMotion.resetImmediate()
+            root.mascotFullscreen = false
+            root.fullscreenProgress = 0.0
+        }
     }
 
     Connections {
@@ -134,19 +205,76 @@ Item {
         }
     }
 
-    // Hidden developer entry: five taps on the mascot within 1.5 s. The
-    // taps also poke the mascot (front2's robot tap only counts, but here
-    // the same surface is the toy), so the streak timer is independent of
-    // the director.
-    property int devTapCount: 0
+    // Wall-phone call choreography (VioLoop-Call-UI wall concept) --------
+    // Uses Mascot.LocalCall (strictly below Mascot.Conversation) so toggling
+    // the wall phone keeps Vio in the attentive listening pose without ever
+    // overwriting or clearing a live backend voice session.
+    WallPhoneMotion {
+        id: wallMotion
+        // Stay active until the wall phone has slid completely off-screen right
+        // on exit so the handset & cord glide smoothly out instead of snapping
+        // back to the dock while still visible.
+        active: root.visible && (root.mascotFullscreen || root.wallPhoneVisible)
+        scene: scene
+        stageWidth: root.width
+        stageHeight: root.height
+        slideOffsetX: root.wallPhoneSlideX
+        onSeatedChangedByUser: function (nowSeated) {
+            if (nowSeated && root.mascotFullscreen)
+                mascot.set(Mascot.LocalCall)
+            else
+                mascot.clear(Mascot.LocalCall)
+        }
+    }
 
-    Timer {
-        id: devTapReset
-        interval: 1500
-        onTriggered: root.devTapCount = 0
+    Component.onCompleted: {
+        if (root.mascotFullscreen && initialWallCallActive)
+            wallMotion.snapToConnected()
+    }
+
+    function enterMascotFullscreen() {
+        root.mascotFullscreen = true
+    }
+
+    function exitMascotFullscreen() {
+        mascot.clear(Mascot.LocalCall)
+        root.mascotFullscreen = false
+    }
+
+    function toggleWallCall() {
+        if (!root.mascotFullscreen || root.fullscreenProgress < 0.85)
+            return
+        wallMotion.callActive = !wallMotion.callActive
+    }
+
+    function pointInsideItem(position, item) {
+        if (!item.visible || !item.enabled)
+            return false
+        const local = item.mapFromItem(mascotSlot, position.x, position.y)
+        return local.x >= 0 && local.x <= item.width
+               && local.y >= 0 && local.y <= item.height
     }
 
     function handleMascotTap(position) {
+        if (!root.mascotFullscreen) {
+            if (!root.fullscreenLayerActive)
+                root.enterMascotFullscreen()
+            return
+        }
+        if (root.fullscreenProgress < 0.85)
+            return
+
+        // Belt-and-suspenders guard in case a stray tap lands inside the
+        // back button or wall-phone hit area (whose MouseAreas sit above
+        // mascotSlot).
+        if (root.pointInsideItem(position, fullscreenBackButton)
+                || root.pointInsideItem(position, wallDockHitArea)) {
+            return
+        }
+
+        if (mascotSlot.width <= 0 || mascotSlot.height <= 0)
+            return
+
         const x = position.x / mascotSlot.width
         const y = position.y / mascotSlot.height
         if (x < 0.34)
@@ -156,24 +284,36 @@ Item {
         else
             mascot.cue(y < 0.34 ? Mascot.TouchUpperMiddle
                        : y >= 0.68 ? Mascot.TouchLowerMiddle : Mascot.TouchMiddle)
-
-        root.devTapCount += 1
-        devTapReset.restart()
-        if (root.devTapCount >= 5) {
-            root.devTapCount = 0
-            devTapReset.stop()
-            nav.push("DevMenuPage.qml")
-        }
     }
 
     // Feed ---------------------------------------------------------------
     Flickable {
         id: feed
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: root.topInset
+        anchors.bottom: parent.bottom
+        opacity: root.homeUiOpacity
+        visible: root.homeUiOpacity > 0.001
+        enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05
         clip: true
         contentWidth: width
         contentHeight: content.implicitHeight + theme.spacing.xxl
         boundsBehavior: Flickable.StopAtBounds
+        // Scale first around (0.5w, 0.35h), then translate downward in parent
+        // coordinates (Qt Quick applies `transform` entries in list order).
+        transform: [
+            Scale {
+                origin.x: feed.width * 0.5
+                origin.y: feed.height * 0.35
+                xScale: 0.96 + 0.04 * root.homeUiOpacity
+                yScale: 0.96 + 0.04 * root.homeUiOpacity
+            },
+            Translate {
+                y: 18.0 * (1.0 - root.homeUiOpacity)
+            }
+        ]
 
         Column {
             id: content
@@ -323,32 +463,139 @@ Item {
         }
     }
 
-    // The mascot in front2's robot slot: 220 x 220, 12 px below the header,
-    // 24 px from the right edge, pinned while the feed scrolls under it.
+    // Pure-black backdrop behind the expanded mascot so the full 1240 x 1080
+    // surface smoothly fades into away mode and blocks stray touches from
+    // reaching the receding feed underneath.
+    Rectangle {
+        id: fullscreenBackdrop
+        anchors.fill: parent
+        z: 0
+        color: theme.colors.awayBackground
+        opacity: root.fullscreenBackdropOpacity
+        visible: root.fullscreenLayerActive
+
+        MouseArea {
+            anchors.fill: parent
+        }
+    }
+
+    // Back layer of the wall phone: fixed wall plate, glowing call lamp, and
+    // helical coiled cord + cyan soundwaves. Stacked BEHIND the transparent 3D
+    // MascotScene (which holds both Vio and the real 3D handset) and shares
+    // mascotSlot's exact hero zoom transform + wallMotion.slideOffsetX so the
+    // 2D base plate, GPU cord, and 3D handset slide in/out as one solid unit
+    // with 0 px drift and zero 3D alpha pop.
+    Item {
+        id: wallPhoneBackLayer
+        x: root.heroTx
+        y: root.heroTy
+        width: root.width
+        height: root.height
+        transformOrigin: Item.TopLeft
+        scale: root.heroScale
+        z: 1
+        visible: root.wallPhoneVisible
+
+        Item {
+            id: wallBaseContainer
+            x: wallMotion.visualDockX
+            y: wallMotion.dockY
+            width: wallMotion.dockWidth
+            height: wallMotion.dockHeight
+
+            Image {
+                anchors.fill: parent
+                source: callWallBaseUrl
+                smooth: true
+                mipmap: true
+            }
+
+            // Soft coral-peach halo + indicator pill from wall.css (.vio-wall-lamp),
+            // lit once Vio reaches the handset and throughout the call.
+            Rectangle {
+                x: parent.width * 0.5993 - 3
+                y: parent.height * 0.7629 - 3
+                width: parent.width * 0.0648 + 6
+                height: Math.max(3, parent.height * 0.0123) + 6
+                radius: height / 2
+                color: "#55d68575"
+                opacity: wallMotion.lampLit ? 1.0 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 180 } }
+            }
+
+            Rectangle {
+                x: parent.width * 0.5993
+                y: parent.height * 0.7629
+                width: parent.width * 0.0648
+                height: Math.max(3, parent.height * 0.0123)
+                radius: height / 2
+                color: "#eea491"
+                opacity: wallMotion.lampLit ? 1.0 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 180 } }
+            }
+        }
+
+        WallPhoneCordItem {
+            id: wallCord
+            anchors.fill: parent
+            visible: wallPhoneBackLayer.visible
+            startX: wallMotion.cordStartX
+            startY: wallMotion.cordStartY
+            endX: wallMotion.cordEndX
+            endY: wallMotion.cordEndY
+            startAngleRad: wallMotion.cordAngleRad
+            dockWidth: wallMotion.dockWidth
+            waveAlpha: wallMotion.waveAlpha
+            waveOriginX: wallMotion.waveOriginX
+            waveOriginY: wallMotion.waveOriginY
+            wavePhase: wallMotion.wavePhase
+        }
+    }
+
+    // The mascot: in home steady state it sits in front2's 220 x 220 robot
+    // slot (low GPU load). When tapped, it switches once to the 1240 x 1080
+    // full-screen backing View3D and glides smoothly from the top-right slot
+    // to full screen via native `x`/`y` + TopLeft `scale` (p' = scale*p + (x,y)),
+    // zero FBO reallocation during the flight and uninterrupted 3D animation.
     Item {
         id: mascotSlot
-        width: 220
-        height: 220
-        anchors.top: parent.top
-        anchors.topMargin: 12
-        anchors.right: parent.right
-        anchors.rightMargin: 24
+        z: 2
+        x: root.fullscreenLayerActive ? root.heroTx : root.width - root.mascotSlotSize - root.mascotSlotRightMargin
+        y: root.fullscreenLayerActive ? root.heroTy : root.topInset + root.mascotSlotTopMargin
+        width: root.fullscreenLayerActive ? root.width : root.mascotSlotSize
+        height: root.fullscreenLayerActive ? root.height : root.mascotSlotSize
+        transformOrigin: Item.TopLeft
+        scale: root.fullscreenLayerActive ? root.heroScale : 1.0
 
         MascotScene {
             id: scene
             anchors.fill: parent
             steadyLamp: mascot.steadyLamp
-            // Closer than the designer's full-screen framing so the model
-            // fills the slot, but far enough that its 1.6 m width and height
-            // fit with margin; tuned on dev1 against the real panel.
-            // Some clips move the character (the working desk clip walks it
-            // to the props), so leave margin for that motion rather than
-            // framing the idle pose edge-to-edge.
-            cameraDistance: 4.00
-            cameraHeight: 0.92
-            cameraPitch: -3
+            // Designer's full-screen framing + floor glow when expanded
+            // (matching MascotScene.qml's defaults); closer framing without
+            // the floor in the 220 x 220 home slot so the model fills the
+            // corner cleanly with margin for moving clips. Transparent in
+            // both modes so the wall-phone base and coiled cord composite
+            // behind Vio's 3D silhouette in full-screen mode.
+            cameraDistance: root.fullscreenLayerActive ? 5.10 : 4.00
+            cameraHeight: root.fullscreenLayerActive ? 1.10 : 0.92
+            cameraPitch: root.fullscreenLayerActive ? -5.7 : -3
             transparentBackground: true
-            showFloor: false
+            showFloor: root.fullscreenLayerActive && root.fullscreenFloorOpacity > 0.001
+            floorOpacity: root.fullscreenFloorOpacity
+            rigOffset: root.fullscreenLayerActive
+                       ? Qt.vector3d(wallMotion.rigOffset.x * root.fullscreenControlsOpacity,
+                                     wallMotion.rigOffset.y * root.fullscreenControlsOpacity,
+                                     wallMotion.rigOffset.z * root.fullscreenControlsOpacity)
+                       : Qt.vector3d(0, 0, 0)
+            floorScale: root.fullscreenLayerActive
+                        ? 1.0 + (wallMotion.floorScale - 1.0) * root.fullscreenControlsOpacity
+                        : 1.0
+            showWallHandset: root.wallPhoneVisible
+            wallHandsetPosition: wallMotion.handsetPosition
+            wallHandsetScale: wallMotion.handsetScale
+            wallHandsetYaw: wallMotion.handsetYawDeg
+            wallHandsetTilt: wallMotion.handsetTiltDeg
         }
 
         TapHandler {
@@ -361,8 +608,60 @@ Item {
             visible: scene.loadState !== "ready"
             anchors.centerIn: parent
             color: theme.colors.textMuted
-            font.pixelSize: 16
+            font.pixelSize: root.fullscreenLayerActive ? 32 : 16
             text: scene.loadState === "error" ? "模型加载失败" : "模型加载中…"
+        }
+    }
+
+    // Touch hit target covering both the wall phone base and the in-place
+    // hovering 3D handset beside it (kept above mascotSlot at z: 4 and locked
+    // to the same hero/slide transform as wallPhoneBackLayer).
+    Item {
+        id: wallPhoneHitLayer
+        x: root.heroTx
+        y: root.heroTy
+        width: root.width
+        height: root.height
+        transformOrigin: Item.TopLeft
+        scale: root.heroScale
+        z: 4
+        visible: root.wallPhoneVisible
+        enabled: root.mascotFullscreen && root.fullscreenProgress > 0.85
+
+        MouseArea {
+            id: wallDockHitArea
+            enabled: wallPhoneHitLayer.enabled
+            x: wallMotion.visualDockX - 96
+            y: wallMotion.dockY - 40
+            width: wallMotion.dockWidth + 116
+            height: wallMotion.dockHeight + 60
+            onClicked: root.toggleWallCall()
+        }
+    }
+
+    // Top-left back button in full-screen mascot mode. Placed above mascotSlot
+    // and the phone hit layer so its MouseArea intercepts touches cleanly;
+    // transition fade lives on the wrapper so BackArrowButton keeps its own
+    // pressed-state opacity feedback.
+    Item {
+        id: fullscreenBackWrapper
+        z: 5
+        anchors.left: parent.left
+        anchors.leftMargin: 48
+        anchors.top: parent.top
+        anchors.topMargin: 48
+        width: fullscreenBackButton.width
+        height: fullscreenBackButton.height
+        opacity: root.fullscreenControlsOpacity
+        visible: root.fullscreenControlsOpacity > 0.001
+        transform: Translate {
+            x: -16.0 * (1.0 - root.fullscreenControlsOpacity)
+        }
+
+        BackArrowButton {
+            id: fullscreenBackButton
+            enabled: root.mascotFullscreen
+            onClicked: root.exitMascotFullscreen()
         }
     }
 
@@ -371,6 +670,7 @@ Item {
     // the recorder's heartbeat; with no recording there is nothing to show
     // and nothing to measure.
     PerfOverlay {
+        z: 6
         visible: perfRecorder.file.length > 0
         anchors.right: parent.right
         anchors.bottom: parent.bottom

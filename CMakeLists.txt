@@ -27,6 +27,7 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/PromptStore.cpp src/PromptStore.h
     src/UnixSignalWatcher.cpp src/UnixSignalWatcher.h
     src/UpgradeStore.cpp src/UpgradeStore.h
+    src/WallPhoneCordItem.cpp src/WallPhoneCordItem.h
 )
 
 qt_add_qml_module(violoop_edge_kiosk_qt
@@ -36,6 +37,7 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/AppShell.qml
         qml/DesignTokens.qml
         qml/AppHeader.qml
+        qml/BackArrowButton.qml
         qml/DevPage.qml
         qml/DevButton.qml
         qml/DevSlider.qml
@@ -56,6 +58,7 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/WifiScanList.qml
         qml/HomePage.qml
         qml/MascotScene.qml
+        qml/WallPhoneMotion.qml
         qml/PerfOverlay.qml
         qml/DevMenuPage.qml
         qml/DevDesignPage.qml
@@ -141,6 +144,16 @@ file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets/home
 # the binary, never inside the GPL executable.
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets/prompt
      DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/assets)
+
+# Full-screen wall-phone call assets (base plate and 3D detachable receiver):
+# proprietary BvioTech assets, kept beside the binary. configure_file tracks
+# input changes across incremental builds.
+file(READ assets/call/wall-phone-receiver.glb WALL_RECEIVER_MAGIC LIMIT 4 HEX)
+if(NOT WALL_RECEIVER_MAGIC STREQUAL "676c5446")
+    message(FATAL_ERROR "assets/call/wall-phone-receiver.glb is not a binary glTF file")
+endif()
+configure_file(assets/call/wall-visortech-base.png assets/call/wall-visortech-base.png COPYONLY)
+configure_file(assets/call/wall-phone-receiver.glb assets/call/wall-phone-receiver.glb COPYONLY)
 
 target_link_libraries(violoop_edge_kiosk_qt PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::Quick3D

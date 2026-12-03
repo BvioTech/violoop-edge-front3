@@ -19,6 +19,9 @@ Item {
     readonly property string fallbackDeviceName: "Violoop ai"
     property string deviceName: statusStore.deviceName.length > 0
                                 ? statusStore.deviceName : fallbackDeviceName
+    property bool devEntryEnabled: false
+
+    signal devMenuRequested()
 
     implicitHeight: theme.spacing.headerHeight
 
@@ -136,10 +139,19 @@ Item {
             }
         }
 
-        DevicePill {
+        HiddenTapTarget {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            name: root.deviceName
+            width: devicePill.implicitWidth
+            height: devicePill.implicitHeight
+            enabled: root.devEntryEnabled
+            onTriggered: root.devMenuRequested()
+
+            DevicePill {
+                id: devicePill
+                anchors.fill: parent
+                name: root.deviceName
+            }
         }
     }
 

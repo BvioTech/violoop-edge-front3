@@ -54,6 +54,17 @@ Comment:
  /opt/violoop-edge-kiosk-qt/assets/prompt/ and read at run time as image
  data. Not covered by the program's GPL license.
 
+Files: assets/call/wall-visortech-base.png
+ assets/call/wall-phone-receiver.glb
+Copyright: 2026 BvioTech
+License: LicenseRef-BvioTech-Proprietary
+Comment:
+ Wall-phone assets from VioLoop-Call-UI (base plate image and 3D detachable
+ receiver glTF exported from wall-phone.blend) for the full-screen mascot
+ call view. Not part of the executable: installed as separate files under
+ /opt/violoop-edge-kiosk-qt/assets/call/ and read at run time as data. Not
+ covered by the program's GPL license.
+
 Files: assets/away/VIO_DesktopPet.glb
 Copyright: 2026 BvioTech
 License: LicenseRef-BvioTech-Proprietary
