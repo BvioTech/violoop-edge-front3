@@ -55,13 +55,18 @@ public:
         Manual,
         // A realtime voice conversation is going on; the context is its
         // phase:
-        //   "listening"  the waiting clip, but with the lamp kept steady
-        //                cyan (steadyLamp): the clip's own warm lamp says
-        //                "your approval is needed", and listening is not
-        //                that.
-        //   "thinking"   a work clip - the current goal's if there is one.
-        //   "speaking"   the welcome nod once, then the resting clip.
-        //   anything else ("preparing"): the resting clip.
+        //   "preparing" / "listening"
+        //                the waiting clip, with the lamp kept steady cyan
+        //                (steadyLamp): the clip's own warm lamp says "your
+        //                approval is needed", and connecting/listening are
+        //                not that.
+        //   "thinking"   brief reply generation: the current goal's work clip
+        //                if one is already running, otherwise the manifest's
+        //                "thinking" clip (holographic code windows), falling
+        //                back to the resting clip.
+        //   "working"    tool/task execution: a work clip - the current goal's
+        //                if there is one, otherwise the next work clip.
+        //   "speaking"   the resting clip (looping cleanly without props).
         // Above everything the backend reports, because the conversation
         // is what the user is in the middle of.
         Conversation,

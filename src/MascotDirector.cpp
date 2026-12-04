@@ -124,7 +124,8 @@ void MascotDirector::updateSteadyLamp()
 {
     const bool steady = m_mode == FollowingCondition && !m_conditions.isEmpty()
         && ((m_conditions.firstKey() == Conversation
-             && m_conditions.first() == QLatin1String("listening"))
+             && (m_conditions.first() == QLatin1String("listening")
+                 || m_conditions.first() == QLatin1String("preparing")))
             || m_conditions.firstKey() == LocalCall);
     if (steady != m_steadyLamp) {
         m_steadyLamp = steady;
@@ -207,22 +208,22 @@ MascotDirector::Choice MascotDirector::conditionChoice(Condition condition)
         choice.clip = workClip(m_conditions.value(Working));
     } else if (condition == Conversation) {
         const QString phase = m_conditions.value(Conversation);
-        if (phase == QLatin1String("listening")) {
+        if (phase == QLatin1String("listening") || phase == QLatin1String("preparing")) {
             choice.clip = m_catalog.conditionClips.value(conditionKey(WaitingUser));
         } else if (phase == QLatin1String("thinking")) {
+            if (m_conditions.contains(Working))
+                choice.clip = workClip(m_conditions.value(Working));
+            else
+                choice.clip = m_catalog.conditionClips.value(QStringLiteral("thinking"));
+        } else if (phase == QLatin1String("working")) {
             // Without a goal: the clip the next goal will get, so that
-            // nothing changes when the thinking turns into one.
+            // nothing changes when tool execution turns into one.
             if (m_conditions.contains(Working))
                 choice.clip = workClip(m_conditions.value(Working));
             else if (!m_catalog.workClips.isEmpty())
                 choice.clip = m_catalog.workClips.at(m_workCursor % m_catalog.workClips.size());
         } else if (phase == QLatin1String("speaking")) {
-            const QString nod = m_catalog.cueClips.value(cueKey(Welcome)).value(0);
-            if (m_durations.contains(nod)) {
-                choice.clip = nod;
-                choice.loop = false;
-                choice.after = m_catalog.idleBase;
-            }
+            choice.clip = m_catalog.idleBase;
         }
         if (choice.clip.isEmpty())
             choice.clip = m_catalog.idleBase;

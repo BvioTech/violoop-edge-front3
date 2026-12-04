@@ -30,6 +30,9 @@ Item {
     // reloading the 3D model or interrupting the active animation clip.
     property real topInset: 0
     property bool mascotFullscreen: initialMascotFullscreen
+    // Unattended screenshot preview flag (EDGE_KIOSK_WALL_CALL=1); cleared on
+    // user tap so interactive clicks always drive real VoiceCallStore calls.
+    property bool wallCallPreview: initialMascotFullscreen && initialWallCallActive
     // Continuous 0 (home slot) -> 1 (full-screen) transition driver.
     property real fullscreenProgress: initialMascotFullscreen ? 1.0 : 0.0
     // True throughout the opening/closing flight so the View3D keeps a fixed
@@ -183,9 +186,11 @@ Item {
     }
     onVisibleChanged: {
         if (!visible) {
+            if (root.mascotFullscreen)
+                root.exitMascotFullscreen()
             fullscreenTransition.stop()
             scene.clips.stop()
-            wallMotion.resetImmediate()
+            wallMotion.resetVisuals()
             root.mascotFullscreen = false
             root.fullscreenProgress = 0.0
         }
@@ -193,7 +198,7 @@ Item {
 
     Connections {
         target: mascot
-        function onDirective(clip, loop, fadeMs) { scene.clips.play(clip, loop, fadeMs) }
+        function onDirective(clip, loop, fadeMs) { scene.playClip(clip, loop, fadeMs) }
     }
     Connections {
         target: scene.clips
@@ -205,16 +210,25 @@ Item {
         }
     }
 
-    // Wall-phone call choreography (VioLoop-Call-UI wall concept) --------
-    // Uses Mascot.LocalCall (strictly below Mascot.Conversation) so toggling
-    // the wall phone keeps Vio in the attentive listening pose without ever
-    // overwriting or clearing a live backend voice session.
+    // Wall-phone call choreography bound to the real full-duplex realtime
+    // voice session (`voiceCall`):
+    //  - Picking up the handset starts `/audio/realtime/start` and lifts the
+    //    3D receiver; live `realtime:state` events then drive Vio's real
+    //    conversation clips via MascotInputs (`Mascot.Conversation` outranks
+    //    `Mascot.LocalCall`, which remains as fallback for preview/offline).
+    //  - Hanging up — or exiting fullscreen — stops `/audio/realtime/stop` and
+    //    docks the 3D receiver.
     WallPhoneMotion {
         id: wallMotion
         // Stay active until the wall phone has slid completely off-screen right
         // on exit so the handset & cord glide smoothly out instead of snapping
         // back to the dock while still visible.
         active: root.visible && (root.mascotFullscreen || root.wallPhoneVisible)
+        callActive: voiceCall.active || root.wallCallPreview
+        voicePhase: voiceCall.phase
+        voiceStalled: voiceCall.stalled
+        voiceInputLevel: voiceCall.inputLevel
+        voicePlaybackLevel: voiceCall.playbackLevel
         scene: scene
         stageWidth: root.width
         stageHeight: root.height
@@ -228,7 +242,7 @@ Item {
     }
 
     Component.onCompleted: {
-        if (root.mascotFullscreen && initialWallCallActive)
+        if (root.mascotFullscreen && (voiceCall.active || root.wallCallPreview))
             wallMotion.snapToConnected()
     }
 
@@ -237,14 +251,20 @@ Item {
     }
 
     function exitMascotFullscreen() {
+        root.wallCallPreview = false
         mascot.clear(Mascot.LocalCall)
+        voiceCall.stopCall()
         root.mascotFullscreen = false
     }
 
     function toggleWallCall() {
         if (!root.mascotFullscreen || root.fullscreenProgress < 0.85)
             return
-        wallMotion.callActive = !wallMotion.callActive
+        const wasPreviewOnly = root.wallCallPreview && !voiceCall.active
+        root.wallCallPreview = false
+        if (wasPreviewOnly)
+            return
+        voiceCall.toggleCall()
     }
 
     function pointInsideItem(position, item) {
@@ -552,6 +572,24 @@ Item {
         }
     }
 
+    // Dual cyan optical ribbon waves emerging behind both sides of Vio's
+    // helmet while listening (VioLoop-UI .vio-back-wave), rendered on GPU
+    // behind the transparent 3D mascot View3D.
+    ListeningWaveItem {
+        id: listeningBackWave
+        x: root.heroTx
+        y: root.heroTy
+        width: root.width
+        height: root.height
+        transformOrigin: Item.TopLeft
+        scale: root.heroScale
+        z: 0.5
+        visible: root.fullscreenLayerActive && wallMotion.listeningPresence > 0.001
+        waveOpacity: wallMotion.listeningPresence * root.fullscreenControlsOpacity
+        level: wallMotion.smoothedVoiceLevel
+        timeSec: wallMotion.hoverClockSec
+    }
+
     // The mascot: in home steady state it sits in front2's 220 x 220 robot
     // slot (low GPU load). When tapped, it switches once to the 1240 x 1080
     // full-screen backing View3D and glides smoothly from the top-right slot
@@ -583,11 +621,19 @@ Item {
             transparentBackground: true
             showFloor: root.fullscreenLayerActive && root.fullscreenFloorOpacity > 0.001
             floorOpacity: root.fullscreenFloorOpacity
+            voicePresence: root.fullscreenLayerActive
+                           ? wallMotion.speakingFloorPresence * root.fullscreenControlsOpacity
+                           : 0.0
+            voiceLevel: wallMotion.smoothedPlaybackLevel
+            voicePulse: wallMotion.floorRipplePhase
             rigOffset: root.fullscreenLayerActive
                        ? Qt.vector3d(wallMotion.rigOffset.x * root.fullscreenControlsOpacity,
                                      wallMotion.rigOffset.y * root.fullscreenControlsOpacity,
                                      wallMotion.rigOffset.z * root.fullscreenControlsOpacity)
                        : Qt.vector3d(0, 0, 0)
+            rigTiltDeg: root.fullscreenLayerActive
+                        ? wallMotion.rigTiltDeg * root.fullscreenControlsOpacity
+                        : 0.0
             floorScale: root.fullscreenLayerActive
                         ? 1.0 + (wallMotion.floorScale - 1.0) * root.fullscreenControlsOpacity
                         : 1.0
@@ -636,6 +682,34 @@ Item {
             width: wallMotion.dockWidth + 116
             height: wallMotion.dockHeight + 60
             onClicked: root.toggleWallCall()
+        }
+
+        // Subtle status/error hint below the wall phone only when starting a
+        // realtime voice call fails or the upstream link stalls.
+        Rectangle {
+            readonly property string noticeText: voiceCall.errorText.length > 0
+                                                 ? voiceCall.errorText
+                                                 : (voiceCall.stalled ? "网络波动，正在重连…" : "")
+            visible: noticeText.length > 0 && root.wallPhoneVisible
+            x: Math.min(root.width - width - 32,
+                        Math.max(32, wallMotion.visualDockX + wallMotion.dockWidth * 0.5 - width * 0.5))
+            y: wallMotion.dockY + wallMotion.dockHeight + 18
+            width: Math.min(460, noticeLabel.implicitWidth + 32)
+            height: noticeLabel.implicitHeight + 16
+            radius: height * 0.5
+            color: voiceCall.errorText.length > 0 ? "#cc3a1e1a" : "#cc14282e"
+            border.width: 1
+            border.color: voiceCall.errorText.length > 0 ? "#99f28b75" : "#8062e0ee"
+
+            Text {
+                id: noticeLabel
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, 428)
+                text: parent.noticeText
+                color: theme.colors.text
+                font.pixelSize: 22
+                elide: Text.ElideRight
+            }
         }
     }
 

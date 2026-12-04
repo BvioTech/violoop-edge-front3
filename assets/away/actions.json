@@ -18,7 +18,8 @@
   "conditions": {
     "offline": "offline",
     "error": "error",
-    "waiting_user": "waiting_user"
+    "waiting_user": "waiting_user",
+    "thinking": "idle.coding"
   },
   "cues": {
     "welcome": ["welcome"],

@@ -22,7 +22,7 @@ private:
             "once": ["welcome", "done", "touch.l", "touch.m1", "touch.m2", "touch.r", "touch.ul"],
             "idle": { "base": "rest", "interludes": ["play", "nap"] },
             "work": ["type", "read", "code"],
-            "conditions": { "offline": "offline", "error": "error", "waiting_user": "wait" },
+            "conditions": { "offline": "offline", "error": "error", "waiting_user": "wait", "thinking": "code" },
             "cues": { "welcome": ["welcome"], "done": ["done"], "touch_left": ["touch.l"],
                       "touch_middle": ["touch.m1", "touch.m2"], "touch_right": ["touch.r"],
                       "touch_upper_left": ["touch.ul"] }
@@ -196,19 +196,22 @@ private slots:
         f.attach();
         f.director.set(MascotDirector::Error);
         f.director.set(MascotDirector::Conversation, "preparing");
+        QVERIFY(f.director.steadyLamp());
         f.director.set(MascotDirector::Conversation, "listening");
         QVERIFY(f.director.steadyLamp());
         f.director.set(MascotDirector::Conversation, "thinking");
         QVERIFY(!f.director.steadyLamp());
+        f.director.set(MascotDirector::Conversation, "working");
+        QVERIFY(!f.director.steadyLamp());
         f.director.set(MascotDirector::Conversation, "speaking");
-        QCOMPARE(f.played(), QStringList({ "rest", "error", "rest", "wait", "type", "welcome!" }));
-        // The nod once, then resting for as long as the speaking lasts.
-        QTest::qWait(clipMs * 3);
-        QCOMPARE(f.played().mid(6), QStringList({ "rest" }));
-        // The next turn nods again.
+        QCOMPARE(f.played(), QStringList({ "rest", "error", "wait", "code", "type", "rest" }));
+        // Speaking loops resting cleanly without restarting or nodding.
+        QTest::qWait(clipMs * 2);
+        QCOMPARE(f.played().size(), 6);
+        // The next turn returns cleanly from listening to speaking.
         f.director.set(MascotDirector::Conversation, "listening");
         f.director.set(MascotDirector::Conversation, "speaking");
-        QCOMPARE(f.played().mid(7), QStringList({ "wait", "welcome!" }));
+        QCOMPARE(f.played().mid(6), QStringList({ "wait", "rest" }));
         // Cut short by the end of the conversation.
         f.director.clear(MascotDirector::Conversation);
         QCOMPARE(f.played().last(), QString("error"));
@@ -229,14 +232,14 @@ private slots:
         QCOMPARE(f.played(), QStringList({ "rest", "type", "read", "wait", "read" }));
     }
 
-    void thinkingWithoutAGoalUsesTheNextGoalsClip()
+    void workingWithoutAGoalUsesTheNextGoalsClip()
     {
         Fixture f;
         f.attach();
         f.director.set(MascotDirector::Working, "goal-1");
         f.director.clear(MascotDirector::Working);
-        f.director.set(MascotDirector::Conversation, "thinking");
-        // The thinking turns into a goal: nothing changes.
+        f.director.set(MascotDirector::Conversation, "working");
+        // Tool execution turns into a goal: nothing changes.
         f.director.set(MascotDirector::Working, "goal-2");
         f.director.clear(MascotDirector::Conversation);
         QCOMPARE(f.played(), QStringList({ "rest", "type", "rest", "read" }));
@@ -273,7 +276,7 @@ private slots:
         f.director.cue(MascotDirector::TouchLeft);
         f.director.set(MascotDirector::Working, "goal-1");
         f.director.cue(MascotDirector::Done);
-        QCOMPARE(f.played(), QStringList({ "rest" }));
+        QCOMPARE(f.played(), QStringList({ "rest", "wait" }));
     }
 
     void steadyLampGoesWithTheStage()
@@ -315,10 +318,10 @@ private slots:
         // Live backend Conversation also outranks LocalCall and survives when
         // LocalCall is cleared.
         f.director.set(MascotDirector::Conversation, "thinking");
-        QCOMPARE(f.played().last(), QString("type"));
+        QCOMPARE(f.played().last(), QString("code"));
         QVERIFY(!f.director.steadyLamp());
         f.director.clear(MascotDirector::LocalCall);
-        QCOMPARE(f.played().last(), QString("type"));
+        QCOMPARE(f.played().last(), QString("code"));
         f.director.clear(MascotDirector::Conversation);
         QCOMPARE(f.played().last(), QString("rest"));
     }

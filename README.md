@@ -14,7 +14,8 @@
   （替 front2 的机器人位；Qt Quick3D `RuntimeLoader` 运行时加载 glTF）。
   播哪段动画由 `src/MascotDirector` 决定：没事时待机和随机小动作交替，
   点击右上角吉祥物平滑放大进入全屏（左上角返回箭头退出，右上角科技壁挂电话
-  可切换接听/挂断，全屏下点画面的七个区域各有不同反应）；1.5 秒内五连击
+  已接通全双工实时语音 `/audio/realtime/{start,stop,status}`，接起开启通话、
+  挂断停止通话，全屏下点画面的七个区域各有不同反应）；1.5 秒内五连击
   首页顶部右侧设备胶囊（`AppHeader.qml` 的 `DevicePill`）进开发菜单。后端状态经
   `src/MascotInputs` 接进来，有离线、等待审批、工作、完成、异常和实时对话，见
   `docs/user-model-spec.md` 的"动画"一节。顶部是 edge-front2 同款 112px

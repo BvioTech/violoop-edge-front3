@@ -21,7 +21,7 @@ private:
             "once": ["done", "welcome"],
             "idle": { "base": "rest" },
             "work": ["type", "read"],
-            "conditions": { "offline": "offline", "error": "error", "waiting_user": "wait" },
+            "conditions": { "offline": "offline", "error": "error", "waiting_user": "wait", "thinking": "code" },
             "cues": { "done": ["done"], "welcome": ["welcome"] }
         })").object() };
         MascotInputs inputs { &director, pollMs };
@@ -30,8 +30,8 @@ private:
 
         Fixture()
         {
-            director.stageAttached({ "rest", "offline", "wait", "type", "read", "error", "done", "welcome" },
-                                   { 250, 250, 250, 250, 250, 250, 250, 250 });
+            director.stageAttached({ "rest", "offline", "wait", "type", "read", "code", "error", "done", "welcome" },
+                                   { 250, 250, 250, 250, 250, 250, 250, 250, 250 });
         }
         QString clip() const { return played.last().at(0).toString(); }
         void authorizationEvent(const QString &state, const QString &reason = QString())
@@ -348,21 +348,22 @@ private slots:
                                    QStringLiteral(R"({"type":"realtime:state","state":"%1","runId":"r"})").arg(state));
         };
         phase("connecting");
-        QCOMPARE(f.played.size(), 1);   // the resting clip just carries on
-        phase("listening");
         QCOMPARE(f.clip(), QString("wait"));
         QVERIFY(f.director.steadyLamp());
+        phase("listening");
+        QCOMPARE(f.clip(), QString("wait"));
+        QCOMPARE(f.played.size(), 2);   // steady listening clip carries straight across
+        QVERIFY(f.director.steadyLamp());
         phase("thinking");
-        QCOMPARE(f.clip(), QString("type"));
+        QCOMPARE(f.clip(), QString("code"));
         QVERIFY(!f.director.steadyLamp());
-        phase("working");               // a tool running: still thinking
+        phase("working");               // a tool running: uses work clip
         QCOMPARE(f.clip(), QString("type"));
         phase("speaking");
-        QCOMPARE(f.clip(), QString("welcome"));
-        QTRY_COMPARE(f.clip(), QString("rest"));
+        QCOMPARE(f.clip(), QString("rest"));
+        QTRY_VERIFY(f.asked(MascotInputs::conversationPath()) >= 1);
         phase("ended");
         QCOMPARE(f.played.size(), 5);
-        QTRY_VERIFY(f.asked(MascotInputs::conversationPath()) >= 1);
         const qsizetype asked = f.wanted.size();
         QTest::qWait(pollMs * 3);
         QCOMPARE(f.wanted.size(), asked);

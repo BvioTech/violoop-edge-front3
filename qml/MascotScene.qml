@@ -68,10 +68,16 @@ View3D {
     property real floorScale: 1.0
     // Fades the floor glow smoothly during the home <-> fullscreen hero zoom.
     property real floorOpacity: 1.0
-    // World-space offset applied to the character and its scoped lights
-    // together so Vio can move toward the back wall without altering light
-    // attenuation or lifting the floor off the ground.
+    // Voice-reactive listening floor halo & expanding ripple uniforms.
+    property real voicePresence: 0.0
+    property real voiceLevel: 0.0
+    property real voicePulse: 0.0
+    // World-space offset & gentle Z-roll applied to the character and its
+    // scoped lights together so Vio can move toward the back wall or lean
+    // attentively during voice calls without altering light attenuation or
+    // lifting the floor off the ground.
     property vector3d rigOffset: Qt.vector3d(0, 0, 0)
+    property real rigTiltDeg: 0.0
     // Top of Vio's helmet cap in bind-pose meters (calibrated against the
     // 1240 x 1080 fullscreen camera and wall-call contact screenshot).
     readonly property vector3d restCrownLocal: Qt.vector3d(0, 1.54, 0)
@@ -537,6 +543,16 @@ View3D {
     // src/ClipPlayer.h.
     readonly property ClipPlayer clips: ClipPlayer {}
 
+    function playClip(clip, loop, fadeMs) {
+        // When leaving a clip whose warm lamp was masked by steadyLamp
+        // (e.g. `waiting_user` during connecting/listening), seed lightCue to
+        // the visible steady-cyan state before ClipPlayer captures its fade
+        // start pose so turning steadyLamp off never flashes red-orange.
+        if (steadyLamp && lightCue)
+            lightCue.position = Qt.vector3d(0.5, 0.0, lightCue.position.z)
+        clips.play(clip, loop, fadeMs)
+    }
+
     environment: SceneEnvironment {
         clearColor: "#000000"
         backgroundMode: scene.transparentBackground
@@ -615,6 +631,9 @@ View3D {
             property real signalPower: scene.lightPower
             property real signalWarmth: scene.warmth
             property real floorOpacity: scene.floorOpacity
+            property real voicePresence: scene.voicePresence
+            property real voiceLevel: scene.voiceLevel
+            property real voicePulse: scene.voicePulse
             shadingMode: CustomMaterial.Unshaded
             sourceBlend: CustomMaterial.SrcAlpha
             destinationBlend: CustomMaterial.OneMinusSrcAlpha
@@ -645,6 +664,7 @@ View3D {
     Node {
         id: mascotRig
         position: scene.rigOffset
+        eulerRotation.z: scene.rigTiltDeg
 
         // The laptop of the "working" clip. Off unless the model has one: a
         // light without a scope would light everything.
