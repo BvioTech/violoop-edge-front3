@@ -26,6 +26,8 @@
 #include "src/TestVerdictStore.h"
 #include "src/UnixSignalWatcher.h"
 #include "src/UpgradeStore.h"
+#include "src/ListeningWaveItem.h"
+#include "src/VoiceCallStore.h"
 #include "src/WallPhoneCordItem.h"
 
 #include <signal.h>
@@ -54,8 +56,10 @@ int main(int argc, char *argv[])
 
     // Instantiated by qml/MascotScene.qml, one per loaded model.
     qmlRegisterType<ClipPlayer>("EdgeFrontQt.Core", 1, 0, "ClipPlayer");
-    // Hardware-accelerated GPU scene-graph item for the wall-phone coiled cord.
+    // Hardware-accelerated GPU scene-graph items for the wall-phone coiled
+    // cord and the dual cyan listening ribbon waves behind Vio's helmet.
     qmlRegisterType<WallPhoneCordItem>("EdgeFrontQt.Core", 1, 0, "WallPhoneCordItem");
+    qmlRegisterType<ListeningWaveItem>("EdgeFrontQt.Core", 1, 0, "ListeningWaveItem");
     // For MascotDirector's enums (Mascot.Working, Mascot.TouchLeft, ...);
     // the one instance is `mascot`, below.
     qmlRegisterUncreatableType<MascotDirector>("EdgeFrontQt.Core", 1, 0, "Mascot",
@@ -93,9 +97,12 @@ int main(int argc, char *argv[])
     auto *home = new HomeStore(rest, &engine);
     auto *testVerdicts = new TestVerdictStore(rest, &engine);
     auto *upgrade = new UpgradeStore(rest, sse, &engine);
-    // The global prompt drawers (toast / factory-reset receipt / button
-    // prompts), fed from the same event stream and REST client below.
+    // Global prompt drawers (toast / factory-reset receipt / button prompts),
+    // fed from the same event stream and REST client below.
     auto *prompts = new PromptStore(&engine);
+    // Full-duplex realtime voice session controller bound to the 3D wall phone
+    // on HomePage (`/audio/realtime/{start,stop,status}` + SSE `realtime:*`).
+    auto *voiceCall = new VoiceCallStore(3000, 4000, &engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
     auto *screenOverlay = new ScreenOverlay(&engine);
     auto *systemStats = new SystemStats(&engine);
@@ -134,6 +141,23 @@ int main(int argc, char *argv[])
         rest->postJson(PromptStore::rejectPath(),
                        QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact)));
     });
+    // Wire the 3D wall phone's realtime voice lifecycle to the shared SSE
+    // stream and a dedicated RestClient so /audio/realtime/status replies are
+    // never cross-delivered from MascotInputs' independent status polls.
+    auto *voiceRest = new RestClient(&engine);
+    QObject::connect(sse, &SseClient::connected, voiceCall, &VoiceCallStore::eventsConnected);
+    QObject::connect(sse, &SseClient::eventReceived, voiceCall, &VoiceCallStore::eventReceived);
+    QObject::connect(voiceCall, &VoiceCallStore::startRequested, voiceRest, [voiceRest]() {
+        voiceRest->postJson(VoiceCallStore::startPath(), QStringLiteral("{}"));
+    });
+    QObject::connect(voiceCall, &VoiceCallStore::stopRequested, voiceRest, [voiceRest](const QString &runId) {
+        voiceRest->postJson(VoiceCallStore::stopPathFor(runId), QStringLiteral("{}"));
+    });
+    QObject::connect(voiceCall, &VoiceCallStore::statusRequested, voiceRest, [voiceRest]() {
+        voiceRest->get(VoiceCallStore::statusPath());
+    });
+    QObject::connect(voiceRest, &RestClient::requestSucceeded, voiceCall, &VoiceCallStore::responseReceived);
+    QObject::connect(voiceRest, &RestClient::requestFailed, voiceCall, &VoiceCallStore::requestFailed);
     // For looking at a conversation phase without starting a voice
     // session, e.g. EDGE_KIOSK_MASCOT_CONVERSATION=listening (the
     // backend's names, see MascotInputs.h). Unset in normal use.
@@ -164,6 +188,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("testVerdictStore", testVerdicts);
     engine.rootContext()->setContextProperty("upgradeStore", upgrade);
     engine.rootContext()->setContextProperty("promptStore", prompts);
+    engine.rootContext()->setContextProperty("voiceCall", voiceCall);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
     engine.rootContext()->setContextProperty("perfRecorder", perfRecorder);
     engine.rootContext()->setContextProperty("mascot", mascot);

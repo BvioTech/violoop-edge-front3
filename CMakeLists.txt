@@ -27,6 +27,8 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/PromptStore.cpp src/PromptStore.h
     src/UnixSignalWatcher.cpp src/UnixSignalWatcher.h
     src/UpgradeStore.cpp src/UpgradeStore.h
+    src/ListeningWaveItem.cpp src/ListeningWaveItem.h
+    src/VoiceCallStore.cpp src/VoiceCallStore.h
     src/WallPhoneCordItem.cpp src/WallPhoneCordItem.h
 )
 
@@ -186,3 +188,10 @@ qt_add_executable(test_prompt_store
 )
 target_link_libraries(test_prompt_store PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME prompt_store COMMAND test_prompt_store)
+
+qt_add_executable(test_voice_call_store
+    tests/test_voice_call_store.cpp
+    src/VoiceCallStore.cpp src/VoiceCallStore.h
+)
+target_link_libraries(test_voice_call_store PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME voice_call_store COMMAND test_voice_call_store)

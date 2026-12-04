@@ -27,7 +27,27 @@ void MAIN() {
     vec3 base=vec3(.0045,.0060,.0070)*grain*(1.0-.82*shade);
     vec3 spill=led*(.24*ring+.10*pool)*side*power*grain*(1.0-.76*shade);
     float sheen=pow(groundNoise(p*180.0),3.0)*.004*pool*(1.0-.75*shade);
-    vec3 result=base+spill+vec3(sheen);
+    // Voice-reactive cyan floor halo & expanding concentric ripple while
+    // speaking (softened studio intensity). Square signed distances explicitly:
+    // GLSL ES leaves pow(x, 2.0) undefined for negative x.
+    float vp=clamp(voicePresence,0.0,1.0);
+    float vl=clamp(voiceLevel,0.0,1.0);
+    float haloRadius=.76+.18*vl;
+    float haloNorm=(footprint-haloRadius)/(.20+.08*vl);
+    float haloRing=exp(-(haloNorm*haloNorm));
+    float innerNorm=footprint/(.96+.20*vl);
+    float innerPool=exp(-(innerNorm*innerNorm));
+    float waveT=fract(voicePulse);
+    float waveRadius=mix(.66,1.62+.28*vl,waveT);
+    float waveEnv=smoothstep(0.0,.28,waveT)*(1.0-smoothstep(.34,1.0,waveT));
+    float waveNorm=(footprint-waveRadius)/.11;
+    float rippleRing=exp(-(waveNorm*waveNorm))*waveEnv;
+    vec3 speakCyan=vec3(.04,.44,.52);
+    vec3 speakBright=vec3(.24,.64,.70);
+    vec3 voiceGlow=(speakCyan*(.18*innerPool+(.26+.30*vl)*haloRing)
+                    +speakBright*((.08+.18*vl)*haloRing+(.14+.26*vl)*rippleRing))
+                   *vp*(1.0-.65*shade);
+    vec3 result=base+spill+vec3(sheen)+voiceGlow;
     float fade=(1.0-smoothstep(1.35,2.75,length(p)))*clamp(floorOpacity,0.0,1.0);
     FRAGCOLOR=vec4(pow(clamp(result,vec3(0.0),vec3(1.0)),vec3(1.0/2.2)),fade);
 }

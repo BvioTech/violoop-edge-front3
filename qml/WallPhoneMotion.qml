@@ -28,7 +28,11 @@ Item {
 
     // Inputs wired by HomePage.qml
     property bool active: false          // true while HomePage is visible & fullscreen
-    property bool callActive: false      // toggled by tapping the wall phone / hovering handset
+    property bool callActive: false      // bound to voiceCall.active (or preview flag)
+    property string voicePhase: ""       // "" | connecting | listening | thinking | speaking | working
+    property bool voiceStalled: false    // true when realtime:link reports stalled
+    property real voiceInputLevel: 0.0   // 0..1 live microphone rms01 from realtime:level SSE
+    property real voicePlaybackLevel: 0.0 // 0..1 live speaker playbackRms01 from realtime:level SSE
     property var scene: null             // MascotScene (View3D)
     property real stageWidth: 1240
     property real stageHeight: 1080
@@ -65,6 +69,7 @@ Item {
     property real progress: 0
     property real velocity: 0
     property real hoverClockSec: 0
+    property real waveGainSmooth: 0.0
     property bool seated: false
 
     // Outputs consumed by HomePage's layers, MascotScene, and WallPhoneCordItem
@@ -88,7 +93,15 @@ Item {
     property real waveOriginY: dockY + dockHeight * dockedPivotV + 12
     property real wavePhase: 0.0
 
+    // Outputs for Vio's listening side optical ribbons and speaking floor glow.
+    property real listeningPresence: 0.0
+    property real smoothedVoiceLevel: 0.0
+    property real speakingFloorPresence: 0.0
+    property real smoothedPlaybackLevel: 0.0
+    property real floorRipplePhase: 0.0
+
     property vector3d rigOffset: Qt.vector3d(0, 0, 0)
+    property real rigTiltDeg: 0.0
     property real floorScale: 1.0
 
     signal seatedChangedByUser(bool nowSeated)
@@ -115,7 +128,9 @@ Item {
 
     onActiveChanged: {
         if (!active)
-            resetImmediate()
+            resetVisuals()
+        else if (callActive)
+            snapToConnected()
         else
             evaluatePose()
     }
@@ -126,6 +141,16 @@ Item {
             seatedChangedByUser(false)
         }
         if (active)
+            evaluatePose()
+    }
+
+    onVoicePhaseChanged: {
+        if (active && progress > 0.0001)
+            evaluatePose()
+    }
+
+    onVoiceStalledChanged: {
+        if (active && progress > 0.0001)
             evaluatePose()
     }
 
@@ -154,8 +179,9 @@ Item {
         return clamp((p - a) / (b - a), 0, 1)
     }
 
-    function resetImmediate() {
-        callActive = false
+    // Resets only the local animation pose without breaking the declarative
+    // `callActive` binding owned by HomePage / VoiceCallStore.
+    function resetVisuals() {
         progress = 0
         velocity = 0
         hoverClockSec = 0
@@ -166,11 +192,62 @@ Item {
         applyDocked()
     }
 
+    function targetWaveGain() {
+        if (voiceStalled || voicePhase === "connecting")
+            return 0.28
+        if (voicePhase === "speaking")
+            return 0.30
+        if (voicePhase === "working")
+            return 0.22
+        if (voicePhase === "thinking")
+            return 0.40
+        return 0.88
+    }
+
+    function targetWaveSpeed() {
+        if (voiceStalled || voicePhase === "connecting" || voicePhase === "working")
+            return 0.45
+        if (voicePhase === "speaking")
+            return 0.54
+        if (voicePhase === "thinking")
+            return 0.55
+        return 0.78
+    }
+
+    function targetListeningPresence() {
+        if (!callActive || progress < 0.96 || voiceStalled)
+            return 0.0
+        return (voicePhase === "listening" || voicePhase === "") ? 1.0 : 0.0
+    }
+
+    function targetSpeakingFloorPresence() {
+        if (!callActive || progress < 0.96 || voiceStalled)
+            return 0.0
+        return voicePhase === "speaking" ? 1.0 : 0.0
+    }
+
+    function targetRigTiltDeg() {
+        if (!callActive || progress < 0.999)
+            return 0.0
+        if (voiceStalled)
+            return 0.0
+        if (voicePhase === "speaking")
+            return Math.sin(hoverClockSec * 3.1) * 2.2
+        if (voicePhase === "listening" || voicePhase === "")
+            return -2.2
+        return 0.0
+    }
+
     function snapToConnected() {
-        callActive = true
         progress = 1
         velocity = 0
         hoverClockSec = 0.25
+        waveGainSmooth = targetWaveGain()
+        listeningPresence = targetListeningPresence()
+        smoothedVoiceLevel = clamp(voiceInputLevel, 0.0, 1.0)
+        speakingFloorPresence = targetSpeakingFloorPresence()
+        smoothedPlaybackLevel = clamp(voicePlaybackLevel, 0.0, 1.0)
+        rigTiltDeg = targetRigTiltDeg()
         evaluatePose()
         if (!seated) {
             seated = true
@@ -219,9 +296,16 @@ Item {
 
     function applyDocked() {
         lampLit = false
+        waveGainSmooth = 0.0
         waveAlpha = 0.0
         wavePhase = 0.0
+        listeningPresence = 0.0
+        smoothedVoiceLevel = 0.0
+        speakingFloorPresence = 0.0
+        smoothedPlaybackLevel = 0.0
+        floorRipplePhase = 0.0
         rigOffset = Qt.vector3d(0, 0, 0)
+        rigTiltDeg = 0.0
         floorScale = 1.0
         const dockCx = dockX + dockWidth * dockedPivotU
         const dockCy = dockY + dockHeight * dockedPivotV
@@ -239,10 +323,60 @@ Item {
             if (progress === target)
                 velocity = 0.0
         }
-        if (progress > 0.45)
+        if (progress > 0.45) {
             hoverClockSec += dtSec
-        else
+            wavePhase = (wavePhase + dtSec * targetWaveSpeed()) % 1.0
+            floorRipplePhase = (floorRipplePhase + dtSec / 2.1) % 1.0
+        } else {
             hoverClockSec = 0
+            wavePhase = 0
+            floorRipplePhase = 0
+        }
+        const waveLerp = 1.0 - Math.exp(-dtMs / 110.0)
+        waveGainSmooth += (targetWaveGain() - waveGainSmooth) * waveLerp
+        if (waveGainSmooth < 0.002 && targetWaveGain() === 0.0)
+            waveGainSmooth = 0.0
+
+        const presenceTarget = targetListeningPresence()
+        const presenceLerp = 1.0 - Math.exp(-dtMs / 140.0)
+        listeningPresence += (presenceTarget - listeningPresence) * presenceLerp
+        if (listeningPresence < 0.002 && presenceTarget === 0.0)
+            listeningPresence = 0.0
+
+        // Voice level envelope for the listening side ribbons (fast attack,
+        // smooth release). Uses live microphone rms01 during a real session.
+        const rawLevel = presenceTarget > 0.5
+            ? (voicePhase === ""
+               ? clamp(0.22 + 0.16 * Math.sin(hoverClockSec * 3.1) + 0.09 * Math.sin(hoverClockSec * 7.3), 0.0, 1.0)
+               : clamp(voiceInputLevel, 0.0, 1.0))
+            : 0.0
+        const levelTauMs = rawLevel > smoothedVoiceLevel ? 45.0 : 155.0
+        smoothedVoiceLevel += (rawLevel - smoothedVoiceLevel) * (1.0 - Math.exp(-dtMs / levelTauMs))
+        if (smoothedVoiceLevel < 0.002 && rawLevel === 0.0)
+            smoothedVoiceLevel = 0.0
+
+        // Floor glow appears while Vio is speaking, pulsing with live speaker
+        // playbackRms01 (or a gentle cadence fallback when telemetry is quiet).
+        const speakFloorTarget = targetSpeakingFloorPresence()
+        speakingFloorPresence += (speakFloorTarget - speakingFloorPresence) * presenceLerp
+        if (speakingFloorPresence < 0.002 && speakFloorTarget === 0.0)
+            speakingFloorPresence = 0.0
+
+        const rawPlay = speakFloorTarget > 0.5
+            ? (voicePlaybackLevel > 0.01
+               ? clamp(voicePlaybackLevel, 0.0, 1.0)
+               : clamp(0.20 + 0.14 * Math.sin(hoverClockSec * 4.2) + 0.08 * Math.sin(hoverClockSec * 8.7), 0.0, 1.0))
+            : 0.0
+        const playTauMs = rawPlay > smoothedPlaybackLevel ? 50.0 : 160.0
+        smoothedPlaybackLevel += (rawPlay - smoothedPlaybackLevel) * (1.0 - Math.exp(-dtMs / playTauMs))
+        if (smoothedPlaybackLevel < 0.002 && rawPlay === 0.0)
+            smoothedPlaybackLevel = 0.0
+
+        const tiltLerp = 1.0 - Math.exp(-dtMs / 160.0)
+        rigTiltDeg += (targetRigTiltDeg() - rigTiltDeg) * tiltLerp
+        if (Math.abs(rigTiltDeg) < 0.01 && targetRigTiltDeg() === 0.0)
+            rigTiltDeg = 0.0
+
         evaluatePose()
     }
 
@@ -283,11 +417,10 @@ Item {
         lampLit = p >= 0.38
         updateHandset3D(recCx, recCy, recWorldZ, recYawDeg, recTiltDeg, cordTiltDeg)
 
-        // Subtle cyan soundwave arcs radiating down-left from the cushions;
-        // driven smoothly by progress in both directions so hang-up fades out
-        // cleanly instead of popping off.
-        waveAlpha = smooth(interval(p, 0.74, 0.98))
-        wavePhase = (hoverClockSec * 0.75) % 1.0
+        // Subtle cyan soundwave arcs radiating down-left from the cushions:
+        // full-strength while listening, softer while Vio is speaking, and
+        // dimmed while connecting/thinking/working/stalled.
+        waveAlpha = smooth(interval(p, 0.74, 0.98)) * waveGainSmooth
 
         // 2. Vio choreography: crouch -> hop up-right to unhook -> hop back
         //    down to centre while the 3D handset stays hovering in place.

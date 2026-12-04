@@ -234,10 +234,10 @@ void MascotInputs::showConversation(const QString &state)
     }
     // A phase this does not know is shown like the start of a session.
     QString phase = QStringLiteral("preparing");
-    if (state == QLatin1String("listening") || state == QLatin1String("speaking"))
+    if (state == QLatin1String("listening") || state == QLatin1String("thinking")
+        || state == QLatin1String("working") || state == QLatin1String("speaking")) {
         phase = state;
-    else if (state == QLatin1String("thinking") || state == QLatin1String("working"))
-        phase = QStringLiteral("thinking");
+    }
     m_director->set(MascotDirector::Conversation, phase);
 }
 
