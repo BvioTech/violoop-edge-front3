@@ -30,6 +30,7 @@ class HomeStore : public QObject
     Q_PROPERTY(QVariantList tasks READ tasks NOTIFY tasksChanged)
     Q_PROPERTY(QVariantList suggestions READ suggestions NOTIFY suggestionsChanged)
     Q_PROPERTY(QString timeFormat READ timeFormat NOTIFY timeFormatChanged)
+    Q_PROPERTY(bool displaySeeded READ displaySeeded NOTIFY displaySeededChanged)
 
 public:
     explicit HomeStore(RestClient *rest, QObject *parent = nullptr);
@@ -40,11 +41,13 @@ public:
     QVariantList tasks() const { return m_tasks; }
     QVariantList suggestions() const { return m_suggestions; }
     QString timeFormat() const { return m_timeFormat; }
+    bool displaySeeded() const { return m_displaySeeded; }
 
 signals:
     void tasksChanged();
     void suggestionsChanged();
     void timeFormatChanged();
+    void displaySeededChanged();
 
 private:
     void refreshAll();
@@ -64,4 +67,5 @@ private:
     QVariantList m_tasks;
     QVariantList m_suggestions;
     QString m_timeFormat = QStringLiteral("24h");
+    bool m_displaySeeded = false;
 };

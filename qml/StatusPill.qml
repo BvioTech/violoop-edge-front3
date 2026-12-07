@@ -20,7 +20,9 @@ Rectangle {
     Text {
         id: label
         anchors.centerIn: parent
-        text: root.passed ? "通过" : root.failed ? "不通过" : "待测"
+        text: root.passed ? (i18n.zh ? "通过" : "PASS")
+            : root.failed ? (i18n.zh ? "不通过" : "FAIL")
+                          : (i18n.zh ? "待测" : "PENDING")
         color: root.passed ? theme.colors.okPillText
                            : root.failed ? theme.colors.errPillText : theme.colors.textMuted
         font: theme.type.devCaption

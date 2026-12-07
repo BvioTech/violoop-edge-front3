@@ -145,10 +145,10 @@ Item {
         return upcoming.length > 0 ? upcoming : visible
     }
 
-    // front2's `_fireText`: Today/Tomorrow + HH:MM, else "Mon D HH:MM".
-    function fireText(ms) {
+    // front2's `_fireText`: Today/Tomorrow + HH:MM, else "Mon D HH:MM" / "M月D日 HH:MM".
+    function fireText(ms, isZh) {
         if (!ms)
-            return "No upcoming run"
+            return i18n.homeNoUpcomingRun
         const when = new Date(ms)
         const nowDate = new Date()
         const today = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate())
@@ -156,9 +156,11 @@ Item {
         const clock = root.pad2(when.getHours()) + ":" + root.pad2(when.getMinutes())
         const days = Math.round((day - today) / 86400000)
         if (days === 0)
-            return "Today " + clock
+            return i18n.homeToday + " " + clock
         if (days === 1)
-            return "Tomorrow " + clock
+            return i18n.homeTomorrow + " " + clock
+        if (isZh)
+            return (when.getMonth() + 1) + "月" + when.getDate() + "日 " + clock
         const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
         return months[when.getMonth()] + " " + when.getDate() + " " + clock
@@ -459,9 +461,9 @@ Item {
                     visible: root.latestSuggestion !== null
                     width: cards.width
                     title: root.latestSuggestion ? root.latestSuggestion.name : ""
-                    dateText: root.latestSuggestion ? root.fireText(root.latestSuggestion.fireTimeMs) : ""
-                    actionLabel: "START"
-                    tagLabel: "Suggestion"
+                    dateText: root.latestSuggestion ? root.fireText(root.latestSuggestion.fireTimeMs, i18n.zh) : ""
+                    actionLabel: i18n.homeSuggestionAction
+                    tagLabel: i18n.homeSuggestionTag
                     actionColor: theme.colors.accent
                     datePillColor: theme.colors.pillNeutral
                 }
@@ -471,9 +473,9 @@ Item {
                     delegate: TaskCard {
                         width: cards.width
                         title: modelData.name
-                        dateText: root.fireText(modelData.fireTimeMs)
-                        actionLabel: "START SOON"
-                        tagLabel: "Scheduled tasks"
+                        dateText: root.fireText(modelData.fireTimeMs, i18n.zh)
+                        actionLabel: i18n.homeScheduledAction
+                        tagLabel: i18n.homeScheduledTag
                         actionColor: theme.colors.accentDim
                         datePillColor: theme.colors.pillScrim
                         large: true
@@ -655,7 +657,7 @@ Item {
             anchors.centerIn: parent
             color: theme.colors.textMuted
             font.pixelSize: root.fullscreenLayerActive ? 32 : 16
-            text: scene.loadState === "error" ? "模型加载失败" : "模型加载中…"
+            text: scene.loadState === "error" ? i18n.modelLoadFailed : i18n.loadingModel
         }
     }
 

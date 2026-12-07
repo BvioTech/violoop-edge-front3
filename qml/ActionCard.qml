@@ -7,6 +7,8 @@ import QtQuick
 Rectangle {
     id: root
     property string title: ""
+    // Optional verdict chip ("ok"|"passed", "error"|"failed", "pending", or "" to hide).
+    property string status: ""
     // See TestPageFrame.qml's equivalent comment - aliased to .data so
     // inline Connections/Timer helpers work, not just visual Items.
     default property alias contentChildren: contentCol.data
@@ -24,12 +26,27 @@ Rectangle {
         anchors.margins: theme.spacing.lg
         spacing: theme.spacing.md
 
-        Text {
-            text: root.title
-            color: theme.colors.text
-            font: theme.type.devCaption
+        Row {
             width: parent.width
-            wrapMode: Text.WordWrap
+            spacing: theme.spacing.md
+
+            Text {
+                text: root.title
+                color: theme.colors.text
+                font: theme.type.devCaption
+                width: parent.width - (statusPill.visible ? statusPill.width + theme.spacing.md : 0)
+                wrapMode: Text.WordWrap
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            StatusPill {
+                id: statusPill
+                visible: root.status !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                status: root.status === "ok" ? "passed"
+                      : root.status === "error" ? "failed"
+                      : root.status
+            }
         }
     }
 }
