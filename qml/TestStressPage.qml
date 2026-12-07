@@ -474,7 +474,7 @@ DevPage {
                     spacing: theme.spacing.md
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "concurrency:"
+                        text: "concurrency (1-16):"
                         color: theme.colors.textMuted
                         font: theme.type.devBodySmall
                     }
@@ -483,6 +483,7 @@ DevPage {
                         width: 140
                         text: "1"
                         inputMethodHints: Qt.ImhDigitsOnly
+                        validator: IntValidator { bottom: 1; top: 16 }
                         font: theme.type.devBodySmall
                     }
                 }
@@ -501,7 +502,8 @@ DevPage {
                             stressStore.stop()
                         } else {
                             const parsedConc = parseInt(npuConcField.text.trim(), 10)
-                            const conc = (isNaN(parsedConc) || parsedConc < 1) ? 1 : parsedConc
+                            const conc = isNaN(parsedConc) ? 1 : Math.max(1, Math.min(16, parsedConc))
+                            npuConcField.text = String(conc)
                             stressStore.startStress("stress-npu", JSON.stringify({
                                 subsystems: ["npu"],
                                 npu: { concurrency: conc }

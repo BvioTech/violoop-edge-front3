@@ -7,13 +7,6 @@ case "$1" in
   remove|deconfigure)
     if [ -d /run/systemd/system ]; then
       systemctl disable --now violoop-edge-kiosk-qt.service || true
-      MARKER=/var/lib/violoop-edge-kiosk-qt/.displaced-legacy-kiosk
-      if [ -f "$MARKER" ]; then
-        rm -f "$MARKER"
-        if systemctl cat violoop-edge-kiosk.service >/dev/null 2>&1; then
-          systemctl enable --now violoop-edge-kiosk.service || true
-        fi
-      fi
     fi
     ;;
   upgrade)

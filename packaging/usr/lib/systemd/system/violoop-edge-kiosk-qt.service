@@ -3,9 +3,9 @@ Description=Violoop Edge Kiosk (Qt/QML)
 After=multi-user.target network.target
 Wants=network-online.target
 Conflicts=violoop-edge-kiosk.service
-# Both this service and legacy violoop-edge-kiosk.service bind seat0/tty7 and
-# cannot run at once. Conflicts= prevents concurrent starts, and postinst
-# disables violoop-edge-kiosk.service so reboots never race between the two.
+# Package-level Conflicts/Replaces/Provides in debian/control ensures only one
+# kiosk package is installed at a time; runtime Conflicts= is kept as defense
+# in depth since both units bind seat0/tty7.
 StartLimitIntervalSec=300
 StartLimitBurst=10
 
