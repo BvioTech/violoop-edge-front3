@@ -392,6 +392,29 @@ private slots:
         QCOMPARE(f.clip(), QString("rest"));
     }
 
+    void hangingUpVoiceCallKeepsWorkingWhenTaskSessionIsBusy()
+    {
+        Fixture f;
+        f.inputs.setActiveTaskSession(QStringLiteral("s"));
+        QCOMPARE(f.clip(), QString("type"));
+        f.inputs.eventReceived("realtime:state", R"({"state":"working"})");
+        QCOMPARE(f.clip(), QString("type"));
+        // Hanging up ends Conversation, but the busy task session seamlessly
+        // keeps Vio in Working without flashing idle.
+        f.inputs.eventReceived("realtime:state", R"({"state":"ended"})");
+        QCOMPARE(f.clip(), QString("type"));
+        // Overlapping goal.state(done) arriving slightly before session.state(idle)
+        // on the same session must go straight to "done" without spuriously
+        // rotating to another work clip in between.
+        f.goalEvent("working", working("g1"));
+        const qsizetype beforeDone = f.played.size();
+        f.goalEvent("done", "null");
+        QCOMPARE(f.played.size(), beforeDone + 1);
+        QCOMPARE(f.clip(), QString("done"));
+        f.inputs.setActiveTaskSession(QString());
+        QTRY_COMPARE(f.clip(), QString("rest"));
+    }
+
     void offlineOutranksWaiting()
     {
         Fixture f;

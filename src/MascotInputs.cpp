@@ -162,15 +162,46 @@ void MascotInputs::setGoal(const QJsonObject &active)
     const bool working = state == QLatin1String("working");
     const bool failed = state == QLatin1String("failed");
     m_goalActive = working || failed;
-    if (working)
-        m_director->set(MascotDirector::Working, active.value(QLatin1String("goalId")).toString());
-    else
-        m_director->clear(MascotDirector::Working);
+    m_goalWorking = working;
+    m_goalWorkingId = working ? active.value(QLatin1String("goalId")).toString() : QString();
+    m_goalSessionId = working ? active.value(QLatin1String("sessionId")).toString() : QString();
+    if (working && !m_goalWorkingId.isEmpty()) {
+        m_lastGoalWorkingId = m_goalWorkingId;
+        m_lastGoalSessionId = m_goalSessionId;
+    }
+    syncWorkingCondition();
     if (failed)
         m_director->set(MascotDirector::Error);
     else
         m_director->clear(MascotDirector::Error);
     updatePoll();
+}
+
+void MascotInputs::setActiveTaskSession(const QString &sessionId)
+{
+    if (m_taskWorkingId == sessionId)
+        return;
+    m_taskWorkingId = sessionId;
+    syncWorkingCondition();
+    if (m_taskWorkingId.isEmpty() && m_celebrationRetry.isActive())
+        celebrate(false);
+}
+
+void MascotInputs::syncWorkingCondition()
+{
+    if (m_goalWorking) {
+        m_director->set(MascotDirector::Working, m_goalWorkingId);
+    } else if (!m_taskWorkingId.isEmpty()) {
+        // When goal.state finishes a millisecond before session.state(idle) for
+        // the same session, keep the same Working key so MascotDirector does not
+        // spuriously rotate work clips right before playing "done".
+        const QString key = (!m_lastGoalWorkingId.isEmpty() && m_taskWorkingId == m_lastGoalSessionId)
+            ? m_lastGoalWorkingId
+            : m_taskWorkingId;
+        m_director->set(MascotDirector::Working, key);
+    } else {
+        m_director->clear(MascotDirector::Working);
+    }
 }
 
 // `state`: a phase of violoop-edge's realtime voice session, or empty or
