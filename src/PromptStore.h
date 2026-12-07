@@ -80,6 +80,10 @@ public:
     Q_INVOKABLE void showPreview(const QString &variant);
 
 
+    // Switches localized fallback copy (authorization / keygen / factory-reset)
+    // to match LocaleStore. Defaults to Chinese to keep existing tests unchanged.
+    void setChinese(bool zh);
+
     // Fed by main.cpp (or a test).
     void eventReceived(const QString &type, const QString &data);
     void eventsConnected();
@@ -93,6 +97,7 @@ signals:
     void rejectWanted(const QString &context);
 
 private:
+    QString loc(const char *zh, const char *en) const;
     void applyNotification(const QJsonObject &event);
     void applyGeneric(const QJsonObject &event);
     void applyKeygen(const QJsonObject &event);
@@ -124,4 +129,15 @@ private:
     // to outlive any QML-side re-creation, and the store is what QML binds to.
     QTimer m_ambientTimer;
     quint64 m_seq = 0;
+    bool m_chinese = true;
+    // Tracks which active prompt fields are locally generated so setChinese()
+    // can re-localize visible prompts without overwriting backend copy.
+    bool m_authHasCustomDesc = false;
+    enum class KeygenMode { None, Open, Resolved };
+    KeygenMode m_keygenMode = KeygenMode::None;
+    bool m_keygenHasCustomDesc = false;
+    QString m_keygenResolveReason;
+    bool m_ambientFactoryReset = false;
+    QString m_factoryResetState;
+    bool m_factoryResetHasCustomReason = false;
 };

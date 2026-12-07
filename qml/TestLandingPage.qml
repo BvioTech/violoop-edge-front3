@@ -8,19 +8,19 @@ import "TestDefinitions.js" as TestDefs
 DevPage {
     id: root
 
-    title: "工厂测试"
+    title: i18n.devFactoryTestTitle
     onBack: nav.pop()
 
     actions: [
         DevButton {
-            text: "重置全部"
+            text: i18n.testResetAll
             variant: "outlined"
             onClicked: testVerdictStore.reset()
         },
         DevButton {
-            text: "压力测试"
+            text: i18n.testStressEntry
             variant: "outlined"
-            onClicked: nav.push("TestStressPlaceholderPage.qml")
+            onClicked: nav.push("TestStressPage.qml")
         }
     ]
 
@@ -37,7 +37,9 @@ DevPage {
         font: theme.type.devBody
         text: {
             const s = testVerdictStore.summary
-            return "通过 " + s.passed + " / 不通过 " + s.failed + " / 待测 " + s.pending + " / 共 " + s.total
+            return i18n.zh
+                ? ("通过 " + s.passed + " / 不通过 " + s.failed + " / 待测 " + s.pending + " / 共 " + s.total)
+                : ("Pass " + s.passed + " / Fail " + s.failed + " / Pending " + s.pending + " / Total " + s.total)
         }
     }
 

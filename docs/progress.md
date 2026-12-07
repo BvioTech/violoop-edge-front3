@@ -423,6 +423,12 @@ parent.verticalCenter` 跟按钮对齐，换成 `Flow` 之后这个 anchors 整�
 
 ## 打包 / CI（2026-11-04）
 
+> **2026-12-07 切机打包决策更新**：已从评估期切入正式替换阶段，下面的 2026-11-04 记录保留作历史参考。当前 `packaging/debian/control` 已显式声明 `Conflicts: violoop-edge-front, violoop-edge-kiosk`、`Replaces: violoop-edge-front, violoop-edge-kiosk` 与 `Provides: violoop-edge-kiosk`：
+> - **安装期行为**：通过 `apt install violoop-edge-kiosk-qt`（或 `apt install ./output/violoop-edge-kiosk-qt_<ver>_arm64.deb`）安装时，APT 在同一事务中移除旧包 `violoop-edge-front`（由旧包自身卸载流程清理 `violoop-edge-kiosk.service`），随后本包 `postinst` 仅执行 `systemctl daemon-reload`、`systemctl enable violoop-edge-kiosk-qt.service` 与 `systemctl --no-block restart violoop-edge-kiosk-qt.service`，不跨包操作旧服务、不维护 marker 文件。
+> - **直接 `dpkg -i`**：若旧包仍安装则会触发 `Conflicts` 拒绝安装，需改用 `apt install ./xxx.deb` 或先卸载 `violoop-edge-front`。
+> - **回滚方式**：执行 `sudo apt install violoop-edge-front`，APT 依据虚拟包 `violoop-edge-kiosk` 的双向 `Conflicts`/`Replaces` 自动卸载 `violoop-edge-kiosk-qt`（`prerm` 执行 `systemctl disable --now violoop-edge-kiosk-qt.service`）并恢复 `violoop-edge-front`。
+> - **跨仓前置条件**：新版 `violoop-device/debian/nfpm.yaml` 当前硬依赖 `violoop-edge-front (>= 0.3.21+94)`，整机推包前需同步将其调整为 `violoop-edge-kiosk-qt | violoop-edge-front (>= 0.3.21+94)`，避免 APT 事务冲突。
+
 照抄 `../../edge-front2/scripts/build-deb.sh` + `.github/workflows/
 build-release.yml` 的结构（同样是手工 `dpkg-deb --build`，没有
 `debian/rules`/`dpkg-buildpackage`；同样在 `ubuntu-22.04-arm` 原生 arm64
@@ -708,3 +714,10 @@ factoryArmed` 分别确认了 amber 双按钮、展开的多附件高度、恢�
 `height`/`implicitHeight`，真机上摘要胶囊/正文晚一拍落位时背景会短一截，
 改读 `childrenRect.height` 后正常。toast 的自动关闭也从 QML `Timer` 挪进
 `PromptStore`，避免同类时序问题。
+
+### 2026-12-07：P0 切机能力补齐（i18n / 压力与老化测试 / BootGate / 正式打包替换）
+
+- **国际化（i18n）**：新增 `src/LocaleStore.{h,cpp}`（`GET /settings/language` + SSE `settings:language` 热切换与重连重同步）与 `qml/L10n.qml`（`i18n` context property），`PromptStore` 支持运行时切语种原地刷新已展示弹窗。
+- **压力与联合老化测试（`/stress`）**：新增 `src/StressStore.{h,cpp}` 与 `qml/TestStressPage.qml`，删除旧占位页 `qml/TestStressPlaceholderPage.qml`；前端对 NPU `concurrency` 限制在 `1..16` 防止误输入大值拖垮设备。
+- **BootGate 启动遮罩**：`HomeStore` 新增 `displaySeeded`，`AppShell.qml` 在 `statusStore.ready && localeStore.seeded && homeStore.displaySeeded` 就绪前展示启动遮罩（3s 兜底，无人值守截图环境变量下旁路）。
+- **正式打包替换**：`packaging/debian/control` 补齐 `Conflicts`/`Replaces`/`Provides` 实现 APT 事务级旧包移除与 `apt install violoop-edge-front` 双向回滚，`postinst`/`prerm` 保持只管理本包自身 unit。

@@ -22,7 +22,7 @@
   头（`AppHeader.qml`：左侧 WiFi/云端/HDMI/USB/配对口状态字形，右侧设备
   胶囊，`/status/client` 的名字）。左右滑进 plan/calendar、纵向滑进
   commitment/away、语音 CTA 等目标页还没有，这轮没有接。
-- **工厂测试**：18 项测试 + `/stress` 占位。列表和 18 个子页统一用
+- **工厂测试**：18 项测试 + `/stress` 压力与联合老化测试（`TestStressPage.qml` + `src/StressStore`）。列表和 18 个子页统一用
   `DevPage`/`NavCard`/`StatusPill`/`DevButton`（front2 的 DevScaffold 2× 字号），
   子页底部是等宽的“不通过 / 通过”按钮。
 - **开发菜单**：工厂测试、调试、版本和升级的入口，以及只给开发/设计核对用的
@@ -378,15 +378,13 @@ CI（`.github/workflows/build-release.yml`，仓库根目录）：`ubuntu-22.04-
 原生 runner、`v*` tag 触发发布（创建 GitHub Release；apt 仓轮询收录，
 流水线不再发 webhook）。
 
-**包名/服务名和生产 Flutter 包（`violoop-edge-front`）完全独立**，不设
-`Provides`/`Replaces`/`Conflicts`，安装本包不会顶掉生产 kiosk，`postinst`
-也不会自动 `enable`/`start` 自己的服务。两个 kiosk 服务抢同一个
-`seat0`/`tty7`，需手动切换：
+**与生产 Flutter 包（`violoop-edge-front`）的替换与回滚关系**：
 
-```bash
-sudo systemctl disable --now violoop-edge-kiosk.service
-sudo systemctl enable --now violoop-edge-kiosk-qt.service
-```
+`packaging/debian/control` 声明了 `Conflicts: violoop-edge-front, violoop-edge-kiosk`、`Replaces: violoop-edge-front, violoop-edge-kiosk` 与 `Provides: violoop-edge-kiosk`，由 `apt`/`dpkg` 在安装事务中完成互斥替换（不再在 `postinst` 里跨包停用旧服务）：
+
+- **安装 / 切换至 Qt kiosk**：请通过 `apt` 安装（例如 `sudo apt install violoop-edge-kiosk-qt` 或本地包 `sudo apt install ./output/violoop-edge-kiosk-qt_<version>_arm64.deb`）。APT 会在同一事务中先移除旧包 `violoop-edge-front`（停掉 `violoop-edge-kiosk.service`），再安装并由 `postinst` 自动 `enable` + `--no-block restart` `violoop-edge-kiosk-qt.service`。若直接执行底层 `dpkg -i`，在旧包仍在机时会因 `Conflicts` 拒绝安装，需改用 `apt install ./xxx.deb` 或先 `sudo apt remove violoop-edge-front`。
+- **回滚至 Flutter kiosk**：执行 `sudo apt install violoop-edge-front`，APT 会依据双向 `Conflicts`/`Replaces`/`Provides: violoop-edge-kiosk` 自动卸载 `violoop-edge-kiosk-qt`（`prerm` 自动 `disable --now violoop-edge-kiosk-qt.service`）并重新安装启动旧版 `violoop-edge-front`。
+- **与 `violoop-edge` 的依赖协同**：若设备上安装的较新版 `violoop-edge` 声明了版本化依赖 `violoop-edge-front (>= ...)`，需先在 `violoop-device/debian/nfpm.yaml` 中放宽为 `violoop-edge-kiosk-qt | violoop-edge-front (>= ...)`，否则 APT 移除旧包时会受该硬依赖阻塞。
 
 ## 许可说明
 

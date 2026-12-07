@@ -12,6 +12,7 @@
 #include "src/ClipPlayer.h"
 #include "src/HomeStore.h"
 #include "src/JournalLog.h"
+#include "src/LocaleStore.h"
 #include "src/MascotDirector.h"
 #include "src/MascotInputs.h"
 #include "src/NavController.h"
@@ -22,6 +23,7 @@
 #include "src/Screenshot.h"
 #include "src/SseClient.h"
 #include "src/StatusStore.h"
+#include "src/StressStore.h"
 #include "src/SystemStats.h"
 #include "src/TaskSessionStore.h"
 #include "src/TestVerdictStore.h"
@@ -96,11 +98,16 @@ int main(int argc, char *argv[])
     auto *sse = new SseClient(&engine);
     auto *status = new StatusStore(rest, &engine);
     auto *home = new HomeStore(rest, &engine);
+    auto *locale = new LocaleStore(2000, &engine);
     auto *testVerdicts = new TestVerdictStore(rest, &engine);
     auto *upgrade = new UpgradeStore(rest, sse, &engine);
     // Global prompt drawers (toast / factory-reset receipt / button prompts),
     // fed from the same event stream and REST client below.
     auto *prompts = new PromptStore(&engine);
+    // Dedicated RestClient for stress & aging factory tests so /stress/* and
+    // /aging/* replies stay isolated from shared polling endpoints.
+    auto *stressRest = new RestClient(&engine);
+    auto *stress = new StressStore(2000, &engine);
     // Full-duplex realtime voice session controller bound to the 3D wall phone
     // on HomePage (`/audio/realtime/{start,stop,status}` + SSE `realtime:*`).
     auto *voiceCall = new VoiceCallStore(3000, 4000, &engine);
@@ -133,6 +140,19 @@ int main(int argc, char *argv[])
     QObject::connect(rest, &RestClient::requestSucceeded, mascotInputs, &MascotInputs::snapshotReceived);
     QObject::connect(rest, &RestClient::requestFailed, mascotInputs,
                      [mascotInputs](const QString &path) { mascotInputs->snapshotReceived(path, 0, QString()); });
+    QObject::connect(sse, &SseClient::connected, locale, &LocaleStore::eventsConnected);
+    QObject::connect(sse, &SseClient::eventReceived, locale, &LocaleStore::eventReceived);
+    QObject::connect(locale, &LocaleStore::snapshotWanted, rest, &RestClient::get);
+    QObject::connect(rest, &RestClient::requestSucceeded, locale, &LocaleStore::snapshotReceived);
+    QObject::connect(rest, &RestClient::requestFailed, locale,
+                     [locale](const QString &path) { locale->snapshotReceived(path, 0, QString()); });
+    prompts->setChinese(locale->isZh());
+    QObject::connect(locale, &LocaleStore::languageChanged, prompts,
+                     [prompts, locale]() { prompts->setChinese(locale->isZh()); });
+    QObject::connect(stress, &StressStore::getRequested, stressRest, &RestClient::get);
+    QObject::connect(stress, &StressStore::postRequested, stressRest, &RestClient::postJson);
+    QObject::connect(stressRest, &RestClient::requestSucceeded, stress, &StressStore::responseReceived);
+    QObject::connect(stressRest, &RestClient::requestFailed, stress, &StressStore::requestFailed);
     QObject::connect(sse, &SseClient::eventReceived, prompts, &PromptStore::eventReceived);
     QObject::connect(sse, &SseClient::connected, prompts, &PromptStore::eventsConnected);
     QObject::connect(prompts, &PromptStore::snapshotWanted, rest, &RestClient::get);
@@ -200,23 +220,45 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("sseClient", sse);
     engine.rootContext()->setContextProperty("statusStore", status);
     engine.rootContext()->setContextProperty("homeStore", home);
+    engine.rootContext()->setContextProperty("localeStore", locale);
     engine.rootContext()->setContextProperty("testVerdictStore", testVerdicts);
     engine.rootContext()->setContextProperty("upgradeStore", upgrade);
     engine.rootContext()->setContextProperty("promptStore", prompts);
+    engine.rootContext()->setContextProperty("stressStore", stress);
     engine.rootContext()->setContextProperty("voiceCall", voiceCall);
     engine.rootContext()->setContextProperty("taskSessionStore", taskSessionStore);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
     engine.rootContext()->setContextProperty("perfRecorder", perfRecorder);
     engine.rootContext()->setContextProperty("mascot", mascot);
+
+    // Reactive bilingual UI strings, exposed as the `i18n` context property
+    // (same non-singleton pattern as `theme`, instantiated after `localeStore`
+    // is registered so its `localeStore.isZh` binding resolves immediately).
+    QQmlComponent i18nComponent(
+        &engine, QUrl(QStringLiteral("qrc:/EdgeFrontQt/qml/L10n.qml")));
+    if (QObject *i18n = i18nComponent.create()) {
+        i18n->setParent(&engine);
+        engine.rootContext()->setContextProperty(QStringLiteral("i18n"), i18n);
+    } else {
+        qWarning() << "main: cannot create L10n strings:"
+                   << i18nComponent.errorString();
+    }
+
+    const QByteArray openPage = qgetenv("EDGE_KIOSK_OPEN_PAGE");
+    const QByteArray previewPrompt = qgetenv("EDGE_KIOSK_PREVIEW_PROMPT");
+    const bool initialMascotFullscreen =
+        qEnvironmentVariableIntValue("EDGE_KIOSK_MASCOT_FULLSCREEN") != 0;
+    const bool initialWallCallActive =
+        qEnvironmentVariableIntValue("EDGE_KIOSK_WALL_CALL") != 0;
     // For unattended screenshot checks of the expanded full-screen mascot
     // view and its wall-phone call state (mirrors EDGE_KIOSK_OPEN_PAGE /
     // EDGE_KIOSK_PREVIEW_PROMPT).
+    engine.rootContext()->setContextProperty("initialMascotFullscreen", initialMascotFullscreen);
+    engine.rootContext()->setContextProperty("initialWallCallActive", initialWallCallActive);
     engine.rootContext()->setContextProperty(
-        "initialMascotFullscreen",
-        qEnvironmentVariableIntValue("EDGE_KIOSK_MASCOT_FULLSCREEN") != 0);
-    engine.rootContext()->setContextProperty(
-        "initialWallCallActive",
-        qEnvironmentVariableIntValue("EDGE_KIOSK_WALL_CALL") != 0);
+        "bootGateBypass",
+        !openPage.isEmpty() || !previewPrompt.isEmpty()
+            || initialMascotFullscreen || initialWallCallActive);
     // The mascot model is a file beside the executable, not a resource
     // inside it: it is proprietary and has to stay out of this GPL binary
     // (see CMakeLists.txt). qml/MascotScene.qml loads it from this URL.
@@ -284,7 +326,6 @@ int main(int argc, char *argv[])
     // startup, e.g. EDGE_KIOSK_OPEN_PAGE=TestDisplayPage.qml, so the run
     // needs nobody to tap its way there - also not after the service has
     // restarted the app. Unset in normal use.
-    const QByteArray openPage = qgetenv("EDGE_KIOSK_OPEN_PAGE");
     if (!openPage.isEmpty())
         nav->push(QString::fromLocal8Bit(openPage));
 
@@ -292,7 +333,6 @@ int main(int argc, char *argv[])
     // infoMany / approval / approvalTwo / authorize / keygen / factoryArmed)
     // raises a dev preview at startup, so an unattended run can screenshot
     // it.
-    const QByteArray previewPrompt = qgetenv("EDGE_KIOSK_PREVIEW_PROMPT");
     if (!previewPrompt.isEmpty())
         prompts->showPreview(QString::fromLocal8Bit(previewPrompt));
 

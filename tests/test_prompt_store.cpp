@@ -251,6 +251,31 @@ private slots:
         QCOMPARE(store.ambient().value(QStringLiteral("title")).toString(),
                  QStringLiteral("生成设备密钥"));
     }
+
+    void relocalizesVisibleAuthorizationWithoutClobberingCustomDescription()
+    {
+        PromptStore store;
+        store.setChinese(false);
+        store.eventsConnected();
+        store.snapshotReceived(
+            PromptStore::authorizationPath(), 200,
+            QStringLiteral(R"({"active":{"context":"ctx-1","description":"Send weekly report","meta":{"confirmationId":"c1"}}})"));
+        QCOMPARE(store.authorization().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Authorization required"));
+        QCOMPARE(store.authorization().value(QStringLiteral("summary")).toString(),
+                 QStringLiteral("Send weekly report"));
+        QCOMPARE(store.authorization().value(QStringLiteral("actions")).toList().first().toMap().value(QStringLiteral("label")).toString(),
+                 QStringLiteral("DECLINE"));
+
+        // Switching to Chinese updates generated title/button but preserves custom description.
+        store.setChinese(true);
+        QCOMPARE(store.authorization().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("需要授权"));
+        QCOMPARE(store.authorization().value(QStringLiteral("summary")).toString(),
+                 QStringLiteral("Send weekly report"));
+        QCOMPARE(store.authorization().value(QStringLiteral("actions")).toList().first().toMap().value(QStringLiteral("label")).toString(),
+                 QStringLiteral("拒绝"));
+    }
 };
 
 QTEST_MAIN(TestPromptStore)

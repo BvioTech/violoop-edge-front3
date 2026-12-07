@@ -8,26 +8,6 @@
 
 namespace {
 
-// Chinese wording ported from edge-front2's app_localizations_zh.dart, so a
-// prompt that the device raises without its own copy reads the same as it
-// does on the Flutter app.
-const QString kKeygenTitle = QStringLiteral("生成设备密钥");
-const QString kKeygenPressButton = QStringLiteral("请到设备前按下按钮");
-const QString kKeygenTimeout = QStringLiteral("超时未按，已取消");
-const QString kKeygenFailed = QStringLiteral("操作失败");
-const QString kPromptEnded = QStringLiteral("已结束");
-const QString kAuthorizeTitle = QStringLiteral("需要授权");
-const QString kAuthorizeFallback = QStringLiteral("有一项操作待你在设备上授权");
-const QString kDecline = QStringLiteral("拒绝");
-const QString kFactoryArmedTitle = QStringLiteral("恢复出厂已就绪");
-const QString kFactoryArmedBody =
-    QStringLiteral("请拔掉设备电源后重新插上，下次上电将执行擦除并恢复出厂。请勿使用软件重启。");
-const QString kFactoryFailedTitle = QStringLiteral("恢复出厂失败");
-const QString kFactoryFailedFallback = QStringLiteral("未提供失败原因");
-const QString kFactoryUnconfirmedTitle = QStringLiteral("恢复出厂未确认");
-const QString kFactoryUnconfirmedBody =
-    QStringLiteral("未在时限内收到执行回执，复位可能仍会晚到生效；可稍后拔插电源观察，或重试。");
-
 // Resolved keygen prompts linger so the outcome can be read before they go.
 constexpr int kKeygenLingerMs = 2500;
 
@@ -80,6 +60,7 @@ PromptStore::PromptStore(QObject *parent)
     connect(&m_keygenLinger, &QTimer::timeout, this, [this]() {
         if (m_keygen.isEmpty())
             return;
+        m_keygenMode = KeygenMode::None;
         m_keygen.clear();
         emit keygenChanged();
     });
@@ -89,6 +70,72 @@ PromptStore::PromptStore(QObject *parent)
         if (!m_ambient.isEmpty())
             clearAmbient();
     });
+}
+
+void PromptStore::setChinese(bool zh)
+{
+    if (m_chinese == zh)
+        return;
+    m_chinese = zh;
+
+    if (!m_authorization.isEmpty()) {
+        m_authorization.insert(QStringLiteral("title"), loc("需要授权", "Authorization required"));
+        if (!m_authHasCustomDesc) {
+            m_authorization.insert(
+                QStringLiteral("summary"),
+                loc("有一项操作待你在设备上授权", "An action is waiting for your authorization"));
+        }
+        const QString context = m_authorization.value(QStringLiteral("context")).toString();
+        if (!context.isEmpty()) {
+            m_authorization.insert(
+                QStringLiteral("actions"),
+                QVariantList{action(QStringLiteral("decline"), loc("拒绝", "DECLINE"), false)});
+        }
+        emit authorizationChanged();
+    }
+
+    if (!m_keygen.isEmpty()) {
+        m_keygen.insert(QStringLiteral("title"), loc("生成设备密钥", "Generate device key"));
+        if (m_keygenMode == KeygenMode::Open && !m_keygenHasCustomDesc) {
+            m_keygen.insert(QStringLiteral("summary"),
+                            loc("请到设备前按下按钮", "Press the button on the device"));
+        } else if (m_keygenMode == KeygenMode::Resolved) {
+            m_keygen.insert(
+                QStringLiteral("summary"),
+                m_keygenResolveReason == QLatin1String("timeout") ? loc("超时未按，已取消", "Timed out, cancelled")
+                : m_keygenResolveReason == QLatin1String("error") ? loc("操作失败", "Operation failed")
+                                                                  : loc("已结束", "Ended"));
+        }
+        emit keygenChanged();
+    }
+
+    if (!m_ambient.isEmpty() && m_ambientFactoryReset) {
+        if (m_factoryResetState == QLatin1String("armed")) {
+            m_ambient.insert(QStringLiteral("title"), loc("恢复出厂已就绪", "Factory reset ready"));
+            m_ambient.insert(
+                QStringLiteral("body"),
+                loc("请拔掉设备电源后重新插上，下次上电将执行擦除并恢复出厂。请勿使用软件重启。",
+                    "Unplug and reconnect power to erase and restore factory defaults. Do not use a software reboot."));
+        } else if (m_factoryResetState == QLatin1String("failed")) {
+            m_ambient.insert(QStringLiteral("title"), loc("恢复出厂失败", "Factory reset failed"));
+            if (!m_factoryResetHasCustomReason) {
+                m_ambient.insert(QStringLiteral("body"),
+                                 loc("未提供失败原因", "No failure reason provided"));
+            }
+        } else {
+            m_ambient.insert(QStringLiteral("title"), loc("恢复出厂未确认", "Factory reset unconfirmed"));
+            m_ambient.insert(
+                QStringLiteral("body"),
+                loc("未在时限内收到执行回执，复位可能仍会晚到生效；可稍后拔插电源观察，或重试。",
+                    "No confirmation receipt arrived in time; the reset may still apply on next power cycle, or retry."));
+        }
+        emit ambientChanged();
+    }
+}
+
+QString PromptStore::loc(const char *zh, const char *en) const
+{
+    return QString::fromUtf8(m_chinese ? zh : en);
 }
 
 void PromptStore::dismiss(const QString &id)
@@ -177,6 +224,7 @@ void PromptStore::applyGeneric(const QJsonObject &event)
     // The hub can attach actions, but the kiosk has no channel to report an
     // action back to the device, and a button that does nothing is worse than
     // no button (edge-front2's NotificationStore does the same).
+    m_ambientFactoryReset = false;
     setAmbient(prompt, notifId);
 }
 
@@ -191,10 +239,10 @@ void PromptStore::applyKeygen(const QJsonObject &event)
         QVariantMap prompt = basePrompt(
             notifId.isEmpty() ? QStringLiteral("sign.keygen") : notifId,
             QStringLiteral("alert"));
-        prompt.insert(QStringLiteral("title"), kKeygenTitle);
+        prompt.insert(QStringLiteral("title"), loc("生成设备密钥", "Generate device key"));
         const QString description = data.value(QLatin1String("description")).toString();
         prompt.insert(QStringLiteral("summary"),
-                      description.isEmpty() ? kKeygenPressButton : description);
+                      description.isEmpty() ? loc("请到设备前按下按钮", "Press the button on the device") : description);
         prompt.insert(QStringLiteral("summaryIcon"), QStringLiteral("touch"));
         prompt.insert(QStringLiteral("countdownTo"),
                       QVariant::fromValue<qint64>(
@@ -202,6 +250,9 @@ void PromptStore::applyKeygen(const QJsonObject &event)
         // Resolved by the physical button; hiding it locally would not cancel
         // the pending key generation.
         prompt.insert(QStringLiteral("dismissible"), false);
+        m_keygenMode = KeygenMode::Open;
+        m_keygenHasCustomDesc = !description.isEmpty();
+        m_keygenResolveReason.clear();
         m_keygen = prompt;
         emit keygenChanged();
         return;
@@ -212,6 +263,7 @@ void PromptStore::applyKeygen(const QJsonObject &event)
 
     const QString reason = data.value(QLatin1String("reason")).toString();
     if (reason == QLatin1String("ok")) {
+        m_keygenMode = KeygenMode::None;
         m_keygen.clear();
         emit keygenChanged();
         return;
@@ -220,13 +272,15 @@ void PromptStore::applyKeygen(const QJsonObject &event)
     // Timeout / error: show the outcome for a moment, then let it go.
     QVariantMap resolved = basePrompt(m_keygen.value(QStringLiteral("id")).toString(),
                                       QStringLiteral("alert"));
-    resolved.insert(QStringLiteral("title"), kKeygenTitle);
+    resolved.insert(QStringLiteral("title"), loc("生成设备密钥", "Generate device key"));
     resolved.insert(QStringLiteral("summary"),
-                    reason == QLatin1String("timeout") ? kKeygenTimeout
-                    : reason == QLatin1String("error") ? kKeygenFailed
-                                                       : kPromptEnded);
+                    reason == QLatin1String("timeout") ? loc("超时未按，已取消", "Timed out, cancelled")
+                    : reason == QLatin1String("error") ? loc("操作失败", "Operation failed")
+                                                       : loc("已结束", "Ended"));
     resolved.insert(QStringLiteral("summaryIcon"), QStringLiteral("info"));
     resolved.insert(QStringLiteral("dismissible"), false);
+    m_keygenMode = KeygenMode::Resolved;
+    m_keygenResolveReason = reason;
     m_keygen = resolved;
     emit keygenChanged();
     m_keygenLinger.start();
@@ -245,19 +299,20 @@ void PromptStore::applyAuthorization(const QJsonObject &event)
         // which also clears a stale prompt left by a dropped frame.
         QVariantMap prompt = basePrompt(
             notifId.isEmpty() ? context : notifId, QStringLiteral("alert"));
-        prompt.insert(QStringLiteral("title"), kAuthorizeTitle);
+        prompt.insert(QStringLiteral("title"), loc("需要授权", "Authorization required"));
         const QString description = data.value(QLatin1String("description")).toString();
         prompt.insert(QStringLiteral("summary"),
-                      description.isEmpty() ? kAuthorizeFallback : description);
+                      description.isEmpty() ? loc("有一项操作待你在设备上授权", "An action is waiting for your authorization") : description);
         prompt.insert(QStringLiteral("summaryIcon"), QStringLiteral("shield"));
         // Approving is the hardware-attested button press; declining is the
         // only local path, and without a context there is nothing to reject.
         if (!context.isEmpty()) {
             prompt.insert(QStringLiteral("actions"),
-                          QVariantList{action(QStringLiteral("decline"), kDecline, false)});
+                          QVariantList{action(QStringLiteral("decline"), loc("拒绝", "DECLINE"), false)});
         }
         prompt.insert(QStringLiteral("dismissible"), false);
         prompt.insert(QStringLiteral("context"), context);
+        m_authHasCustomDesc = !description.isEmpty();
         m_authorization = prompt;
         emit authorizationChanged();
         return;
@@ -292,19 +347,28 @@ void PromptStore::applyFactoryReset(const QJsonObject &event)
     prompt.insert(QStringLiteral("bodyMaxLines"), 3);
 
     if (state == QLatin1String("armed")) {
-        prompt.insert(QStringLiteral("title"), kFactoryArmedTitle);
-        prompt.insert(QStringLiteral("body"), kFactoryArmedBody);
+        prompt.insert(QStringLiteral("title"), loc("恢复出厂已就绪", "Factory reset ready"));
+        prompt.insert(QStringLiteral("body"),
+                      loc("请拔掉设备电源后重新插上，下次上电将执行擦除并恢复出厂。请勿使用软件重启。",
+                         "Unplug and reconnect power to erase and restore factory defaults. Do not use a software reboot."));
+        m_factoryResetHasCustomReason = false;
     } else if (state == QLatin1String("failed")) {
         const QString reason = event.value(QLatin1String("reason")).toString();
-        prompt.insert(QStringLiteral("title"), kFactoryFailedTitle);
+        prompt.insert(QStringLiteral("title"), loc("恢复出厂失败", "Factory reset failed"));
         prompt.insert(QStringLiteral("body"),
-                      reason.isEmpty() ? kFactoryFailedFallback : reason);
+                      reason.isEmpty() ? loc("未提供失败原因", "No failure reason provided") : reason);
+        m_factoryResetHasCustomReason = !reason.isEmpty();
     } else {
         // `unconfirmed` (and anything unknown): say "not confirmed", not
         // "failed" - the wipe may still land later.
-        prompt.insert(QStringLiteral("title"), kFactoryUnconfirmedTitle);
-        prompt.insert(QStringLiteral("body"), kFactoryUnconfirmedBody);
+        prompt.insert(QStringLiteral("title"), loc("恢复出厂未确认", "Factory reset unconfirmed"));
+        prompt.insert(QStringLiteral("body"),
+                      loc("未在时限内收到执行回执，复位可能仍会晚到生效；可稍后拔插电源观察，或重试。",
+                         "No confirmation receipt arrived in time; the reset may still apply on next power cycle, or retry."));
+        m_factoryResetHasCustomReason = false;
     }
+    m_ambientFactoryReset = true;
+    m_factoryResetState = state;
     setAmbient(prompt);
 }
 
@@ -357,15 +421,16 @@ void PromptStore::snapshotReceived(const QString &path, int statusCode, const QS
 
     QVariantMap prompt = basePrompt(
         confirmationId.isEmpty() ? context : confirmationId, QStringLiteral("alert"));
-    prompt.insert(QStringLiteral("title"), kAuthorizeTitle);
+    prompt.insert(QStringLiteral("title"), loc("需要授权", "Authorization required"));
     const QString description = entry.value(QLatin1String("description")).toString();
     prompt.insert(QStringLiteral("summary"),
-                  description.isEmpty() ? kAuthorizeFallback : description);
+                  description.isEmpty() ? loc("有一项操作待你在设备上授权", "An action is waiting for your authorization") : description);
     prompt.insert(QStringLiteral("summaryIcon"), QStringLiteral("shield"));
     prompt.insert(QStringLiteral("actions"),
-                  QVariantList{action(QStringLiteral("decline"), kDecline, false)});
+                  QVariantList{action(QStringLiteral("decline"), loc("拒绝", "DECLINE"), false)});
     prompt.insert(QStringLiteral("dismissible"), false);
     prompt.insert(QStringLiteral("context"), context);
+    m_authHasCustomDesc = !description.isEmpty();
     m_authorization = prompt;
     emit authorizationChanged();
 }
@@ -404,28 +469,35 @@ void PromptStore::showPreview(const QString &variant)
         // Declining here only closes the preview (`activate` checks the real
         // authorization slot first).
         prompt.insert(QStringLiteral("tone"), QStringLiteral("alert"));
-        prompt.insert(QStringLiteral("title"), kAuthorizeTitle);
+        prompt.insert(QStringLiteral("title"), loc("需要授权", "Authorization required"));
         prompt.insert(QStringLiteral("summary"),
-                      QStringLiteral("批准把周报发送给 12 位收件人"));
+                      loc("批准把周报发送给 12 位收件人", "Approve sending the weekly report to 12 recipients"));
         prompt.insert(QStringLiteral("summaryIcon"), QStringLiteral("shield"));
         prompt.insert(QStringLiteral("actions"),
-                      QVariantList{action(QStringLiteral("decline"), kDecline, false)});
+                      QVariantList{action(QStringLiteral("decline"), loc("拒绝", "DECLINE"), false)});
         prompt.insert(QStringLiteral("dismissible"), false);
     } else if (variant == QLatin1String("keygen")) {
         prompt.insert(QStringLiteral("tone"), QStringLiteral("alert"));
-        prompt.insert(QStringLiteral("title"), kKeygenTitle);
-        prompt.insert(QStringLiteral("summary"), kKeygenPressButton);
+        prompt.insert(QStringLiteral("title"), loc("生成设备密钥", "Generate device key"));
+        prompt.insert(QStringLiteral("summary"), loc("请到设备前按下按钮", "Press the button on the device"));
         prompt.insert(QStringLiteral("summaryIcon"), QStringLiteral("touch"));
         prompt.insert(QStringLiteral("countdownTo"),
                       QVariant::fromValue<qint64>(QDateTime::currentMSecsSinceEpoch() + 30000));
         prompt.insert(QStringLiteral("dismissible"), false);
     } else if (variant == QLatin1String("factoryArmed")) {
-        prompt.insert(QStringLiteral("title"), kFactoryArmedTitle);
-        prompt.insert(QStringLiteral("body"), kFactoryArmedBody);
+        prompt.insert(QStringLiteral("title"), loc("恢复出厂已就绪", "Factory reset ready"));
+        prompt.insert(QStringLiteral("body"),
+                      loc("请拔掉设备电源后重新插上，下次上电将执行擦除并恢复出厂。请勿使用软件重启。",
+                         "Unplug and reconnect power to erase and restore factory defaults. Do not use a software reboot."));
         prompt.insert(QStringLiteral("bodyMaxLines"), 3);
         prompt.insert(QStringLiteral("mascot"), true);
-        } else {
+    } else {
         return;
+    }
+    m_ambientFactoryReset = (variant == QLatin1String("factoryArmed"));
+    if (m_ambientFactoryReset) {
+        m_factoryResetState = QStringLiteral("armed");
+        m_factoryResetHasCustomReason = false;
     }
     setAmbient(prompt);
 }
@@ -446,6 +518,7 @@ void PromptStore::clearAmbient()
     if (m_ambient.isEmpty())
         return;
     m_ambientTimer.stop();
+    m_ambientFactoryReset = false;
     m_ambient.clear();
     m_ambientNotifId.clear();
     emit ambientChanged();

@@ -67,6 +67,10 @@ void HomeStore::onSucceeded(const QString &path, int statusCode, const QString &
                 emit timeFormatChanged();
             }
         }
+        if (!m_displaySeeded) {
+            m_displaySeeded = true;
+            emit displaySeededChanged();
+        }
         return;
     }
 
@@ -117,6 +121,10 @@ void HomeStore::onSucceeded(const QString &path, int statusCode, const QString &
 
 void HomeStore::onFailed(const QString &path, const QString &errorString)
 {
+    if (path == kDisplayPath && !m_displaySeeded) {
+        m_displaySeeded = true;
+        emit displaySeededChanged();
+    }
     // Leave the last list in place and warn once per bad streak: the poll
     // runs every 5s and the suggestion endpoint is a 404 on today's
     // backend, so warning every time would flood the ship-to-cloud log.

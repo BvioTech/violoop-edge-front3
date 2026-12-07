@@ -12,6 +12,7 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/ClipPlayer.cpp src/ClipPlayer.h
     src/HomeStore.cpp src/HomeStore.h
     src/JournalLog.cpp src/JournalLog.h
+    src/LocaleStore.cpp src/LocaleStore.h
     src/MascotDirector.cpp src/MascotDirector.h
     src/MascotInputs.cpp src/MascotInputs.h
     src/NavController.cpp src/NavController.h
@@ -20,6 +21,7 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/Screenshot.cpp src/Screenshot.h
     src/SseClient.cpp src/SseClient.h
     src/StatusStore.cpp src/StatusStore.h
+    src/StressStore.cpp src/StressStore.h
     src/TestVerdictStore.cpp src/TestVerdictStore.h
     src/StateDir.cpp src/StateDir.h
     src/SystemStats.cpp src/SystemStats.h
@@ -39,6 +41,7 @@ qt_add_qml_module(violoop_edge_kiosk_qt
     QML_FILES
         qml/AppShell.qml
         qml/DesignTokens.qml
+        qml/L10n.qml
         qml/AppHeader.qml
         qml/BackArrowButton.qml
         qml/DevPage.qml
@@ -95,7 +98,7 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/TestHdmiPage.qml
         qml/TestComputeCardPage.qml
         qml/TestLlmModelPage.qml
-        qml/TestStressPlaceholderPage.qml
+        qml/TestStressPage.qml
         qml/DebugPage.qml
         qml/DebugTouchPage.qml
         qml/DebugWifiPage.qml
@@ -197,6 +200,20 @@ qt_add_executable(test_voice_call_store
 )
 target_link_libraries(test_voice_call_store PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME voice_call_store COMMAND test_voice_call_store)
+
+qt_add_executable(test_locale_store
+    tests/test_locale_store.cpp
+    src/LocaleStore.cpp src/LocaleStore.h
+)
+target_link_libraries(test_locale_store PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME locale_store COMMAND test_locale_store)
+
+qt_add_executable(test_stress_store
+    tests/test_stress_store.cpp
+    src/StressStore.cpp src/StressStore.h
+)
+target_link_libraries(test_stress_store PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME stress_store COMMAND test_stress_store)
 
 qt_add_executable(test_task_session_store
     tests/test_task_session_store.cpp

@@ -44,12 +44,35 @@ ApplicationWindow {
 
     // StatusStore's `sn`/`boardProfile` land asynchronously after the
     // first /status/system poll - keep TestVerdictStore in sync whenever
-    // they change rather than reading them once at startup.
+    // they change rather than reading them once at startup. Also trigger
+    // LocaleStore's one-shot seed once the backend is known reachable.
+    property bool bootTimedOut: false
+    readonly property bool bootReady: bootGateBypass
+        || bootTimedOut
+        || (statusStore.ready && localeStore.seeded && homeStore.displaySeeded)
+
+    Component.onCompleted: {
+        if (statusStore.ready)
+            localeStore.seed()
+    }
+
+    Timer {
+        id: bootFallbackTimer
+        interval: 3000
+        repeat: false
+        running: !window.bootReady
+        onTriggered: window.bootTimedOut = true
+    }
+
     Connections {
         target: statusStore
         function onSystemChanged() {
             testVerdictStore.setDeviceSn(statusStore.deviceSn)
             testVerdictStore.setLlmModelVisible(statusStore.boardProfile === "VLA11")
+        }
+        function onReadyChanged() {
+            if (statusStore.ready)
+                localeStore.seed()
         }
     }
 
@@ -138,6 +161,74 @@ ApplicationWindow {
         // renders sideways on the panel.
         PromptLayer {
             anchors.fill: parent
+        }
+
+        // BootGate splash overlay (mirrors edge-front2's BootGate): holds a
+        // clean dark mascot splash until initial device status, UI language,
+        // and clock format have landed (or the 3s fallback fires), preventing
+        // cold-boot flashes of fallback labels and neutral status icons.
+        Rectangle {
+            id: bootOverlay
+            anchors.fill: parent
+            z: 900
+            color: theme.colors.background
+            opacity: window.bootReady ? 0.0 : 1.0
+            visible: opacity > 0.001
+
+            Behavior on opacity {
+                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+            }
+
+            Column {
+                anchors.centerIn: parent
+                spacing: 32
+
+                Image {
+                    source: promptMascotUrl
+                    width: 200
+                    height: 200
+                    fillMode: Image.PreserveAspectFit
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+
+                Item {
+                    width: 48
+                    height: 48
+                    anchors.horizontalCenter: parent.horizontalCenter
+
+                    Canvas {
+                        id: bootSpinner
+                        anchors.fill: parent
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.lineWidth = 4
+                            ctx.lineCap = "round"
+                            ctx.strokeStyle = Qt.rgba(0, 212 / 255, 255 / 255, 0.22)
+                            ctx.beginPath()
+                            ctx.arc(width / 2, height / 2, width / 2 - 4, 0, Math.PI * 2)
+                            ctx.stroke()
+                            ctx.strokeStyle = theme.colors.accent
+                            ctx.beginPath()
+                            ctx.arc(width / 2, height / 2, width / 2 - 4, -Math.PI / 2, Math.PI)
+                            ctx.stroke()
+                        }
+
+                        RotationAnimator on rotation {
+                            from: 0
+                            to: 360
+                            duration: 1100
+                            loops: Animation.Infinite
+                            running: bootOverlay.visible
+                        }
+                    }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: !window.bootReady
+            }
         }
 
         // Window-level full-screen test overlay (display colour / grayscale
