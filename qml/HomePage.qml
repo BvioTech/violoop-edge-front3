@@ -33,6 +33,9 @@ Item {
     // Unattended screenshot preview flag (EDGE_KIOSK_WALL_CALL=1); cleared on
     // user tap so interactive clicks always drive real VoiceCallStore calls.
     property bool wallCallPreview: initialMascotFullscreen && initialWallCallActive
+    // Brief notice shown under the wall phone when the user hangs up while an
+    // Agent task is still running in the background.
+    property string hangupNoticeText: ""
     // Continuous 0 (home slot) -> 1 (full-screen) transition driver.
     property real fullscreenProgress: initialMascotFullscreen ? 1.0 : 0.0
     // True throughout the opening/closing flight so the View3D keeps a fixed
@@ -243,7 +246,58 @@ Item {
         }
     }
 
+    // In-place ListModel synchronized by sessionId so AgentTaskCard delegates
+    // survive step/progress updates without restarting pulse or bar animations.
+    ListModel {
+        id: agentTaskModel
+    }
+
+    function syncAgentTaskModel() {
+        const list = taskSessionStore.sessions || []
+        const wantedIds = {}
+        for (let i = 0; i < list.length; ++i)
+            wantedIds[list[i].sessionId] = true
+        for (let i = agentTaskModel.count - 1; i >= 0; --i) {
+            if (!wantedIds[agentTaskModel.get(i).sessionId])
+                agentTaskModel.remove(i)
+        }
+        for (let i = 0; i < list.length; ++i) {
+            const item = list[i]
+            const row = {
+                sessionId: item.sessionId || "",
+                title: item.title || "",
+                totalSteps: item.totalSteps || 0,
+                completedSteps: item.completedSteps || 0,
+                progress: item.progress || 0.0,
+                currentStepNumber: item.currentStepNumber || 0,
+                currentStepTitle: item.currentStepTitle || "",
+                currentStepDetail: item.currentStepDetail || "",
+                isBusy: item.isBusy !== false
+            }
+            let existing = -1
+            for (let j = 0; j < agentTaskModel.count; ++j) {
+                if (agentTaskModel.get(j).sessionId === row.sessionId) {
+                    existing = j
+                    break
+                }
+            }
+            if (existing >= 0) {
+                if (existing !== i)
+                    agentTaskModel.move(existing, i, 1)
+                agentTaskModel.set(i, row)
+            } else {
+                agentTaskModel.insert(i, row)
+            }
+        }
+    }
+
+    Connections {
+        target: taskSessionStore
+        function onSessionsChanged() { root.syncAgentTaskModel() }
+    }
+
     Component.onCompleted: {
+        root.syncAgentTaskModel()
         if (root.mascotFullscreen && (voiceCall.active || root.wallCallPreview))
             wallMotion.snapToConnected()
     }
@@ -252,10 +306,21 @@ Item {
         root.mascotFullscreen = true
     }
 
+    Timer {
+        id: hangupNoticeTimer
+        interval: 2800
+        repeat: false
+        onTriggered: root.hangupNoticeText = ""
+    }
+
     function exitMascotFullscreen() {
         root.wallCallPreview = false
+        root.hangupNoticeText = ""
+        hangupNoticeTimer.stop()
         mascot.clear(Mascot.LocalCall)
         voiceCall.stopCall()
+        if (agentTaskModel.count > 0)
+            feed.contentY = 0
         root.mascotFullscreen = false
     }
 
@@ -266,7 +331,16 @@ Item {
         root.wallCallPreview = false
         if (wasPreviewOnly)
             return
+        const hangingUpDuringWork = voiceCall.active
+            && (voiceCall.phase === "working" || taskSessionStore.busy)
         voiceCall.toggleCall()
+        if (hangingUpDuringWork) {
+            root.hangupNoticeText = "已挂断，任务继续在后台执行"
+            hangupNoticeTimer.restart()
+        } else {
+            root.hangupNoticeText = ""
+            hangupNoticeTimer.stop()
+        }
     }
 
     function pointInsideItem(position, item) {
@@ -394,6 +468,39 @@ Item {
 
             Item { width: 1; height: 36 }
 
+            // Active / recently completed Agent task cards appear prominently
+            // above the static artwork carousel so users returning to HomePage
+            // immediately see live execution status without scrolling.
+            Column {
+                id: agentTasksSection
+                width: parent.width
+                spacing: 24
+                visible: agentTaskModel.count > 0
+
+                Repeater {
+                    model: agentTaskModel
+                    delegate: AgentTaskCard {
+                        width: agentTasksSection.width
+                        title: model.title
+                        totalSteps: model.totalSteps
+                        completedSteps: model.completedSteps
+                        progress: model.progress
+                        currentStepNumber: model.currentStepNumber
+                        currentStepTitle: model.currentStepTitle
+                        currentStepDetail: model.currentStepDetail
+                        isBusy: model.isBusy
+                        animateActive: root.visible && !root.mascotFullscreen
+                        onClicked: root.enterMascotFullscreen()
+                    }
+                }
+            }
+
+            Item {
+                width: 1
+                height: 28
+                visible: agentTaskModel.count > 0
+            }
+
             // Carousel: six pages cycling the two artworks, each a
             // 1100 x 446 card clipped to a 42 px rounded rect with a
             // borderSubtle hairline. The rounding is done with a mask
@@ -450,8 +557,7 @@ Item {
 
             Item { width: 1; height: 28 }
 
-            // Cards. Each feed section is omitted while its list is empty,
-            // same as front2 (the suggestion feed is a stub today).
+            // Cards. Suggestion and scheduled tasks sit below the carousel.
             Column {
                 id: cards
                 width: parent.width
@@ -686,12 +792,15 @@ Item {
             onClicked: root.toggleWallCall()
         }
 
-        // Subtle status/error hint below the wall phone only when starting a
-        // realtime voice call fails or the upstream link stalls.
+        // Subtle status/error hint below the wall phone when starting a
+        // realtime voice call fails, the upstream link stalls, or the user
+        // hangs up while a background Agent task continues running.
         Rectangle {
             readonly property string noticeText: voiceCall.errorText.length > 0
                                                  ? voiceCall.errorText
-                                                 : (voiceCall.stalled ? "网络波动，正在重连…" : "")
+                                                 : (voiceCall.stalled
+                                                    ? "网络波动，正在重连…"
+                                                    : root.hangupNoticeText)
             visible: noticeText.length > 0 && root.wallPhoneVisible
             x: Math.min(root.width - width - 32,
                         Math.max(32, wallMotion.visualDockX + wallMotion.dockWidth * 0.5 - width * 0.5))

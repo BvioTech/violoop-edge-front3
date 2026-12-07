@@ -88,6 +88,10 @@ public:
     // from now on, whatever the backend says. For trying the phases out.
     void pinConversation(const QString &state);
 
+    // Syncs active Agent task sessions from TaskSessionStore so Vio enters
+    // Working even for sessions that do not emit a separate goal.state event.
+    void setActiveTaskSession(const QString &sessionId);
+
 signals:
     // Somebody please GET `path` and report back.
     void snapshotWanted(const QString &path);
@@ -97,6 +101,7 @@ private:
     void overtaken(const QString &path);
     void setWaiting(bool waiting, const QString &request = QString());
     void setGoal(const QJsonObject &active);
+    void syncWorkingCondition();
     bool noteLastGoal(const QJsonObject &last);
     void celebrate(bool fresh);
     void setConversation(const QString &state);
@@ -107,6 +112,12 @@ private:
     int m_failedProbes = 0;
     bool m_waiting = false;
     bool m_goalActive = false;
+    bool m_goalWorking = false;
+    QString m_goalWorkingId;
+    QString m_goalSessionId;
+    QString m_lastGoalWorkingId;
+    QString m_lastGoalSessionId;
+    QString m_taskWorkingId;
     bool m_conversing = false;
     bool m_conversationPinned = false;
     QTimer m_poll;

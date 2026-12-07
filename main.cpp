@@ -25,6 +25,7 @@
 #include "src/StatusStore.h"
 #include "src/StressStore.h"
 #include "src/SystemStats.h"
+#include "src/TaskSessionStore.h"
 #include "src/TestVerdictStore.h"
 #include "src/UnixSignalWatcher.h"
 #include "src/UpgradeStore.h"
@@ -110,6 +111,10 @@ int main(int argc, char *argv[])
     // Full-duplex realtime voice session controller bound to the 3D wall phone
     // on HomePage (`/audio/realtime/{start,stop,status}` + SSE `realtime:*`).
     auto *voiceCall = new VoiceCallStore(3000, 4000, &engine);
+    // Live Agent task sessions & execution plans (`/task-sessions/active` +
+    // SSE `plan.*` / `task_session.*`), driving both HomePage's Agent status
+    // cards and MascotInputs' Working condition.
+    auto *taskSessionStore = new TaskSessionStore(5000, &engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
     auto *screenOverlay = new ScreenOverlay(&engine);
     auto *systemStats = new SystemStats(&engine);
@@ -178,6 +183,16 @@ int main(int argc, char *argv[])
     });
     QObject::connect(voiceRest, &RestClient::requestSucceeded, voiceCall, &VoiceCallStore::responseReceived);
     QObject::connect(voiceRest, &RestClient::requestFailed, voiceCall, &VoiceCallStore::requestFailed);
+    QObject::connect(sse, &SseClient::connected, taskSessionStore, &TaskSessionStore::eventsConnected);
+    QObject::connect(sse, &SseClient::eventReceived, taskSessionStore, &TaskSessionStore::eventReceived);
+    QObject::connect(taskSessionStore, &TaskSessionStore::snapshotWanted, rest, &RestClient::get);
+    QObject::connect(rest, &RestClient::requestSucceeded, taskSessionStore, &TaskSessionStore::snapshotReceived);
+    QObject::connect(rest, &RestClient::requestFailed, taskSessionStore,
+                     [taskSessionStore](const QString &path) { taskSessionStore->snapshotReceived(path, 0, QString()); });
+    QObject::connect(taskSessionStore, &TaskSessionStore::sessionsChanged, mascotInputs,
+                     [mascotInputs, taskSessionStore]() {
+                         mascotInputs->setActiveTaskSession(taskSessionStore->primarySessionId());
+                     });
     // For looking at a conversation phase without starting a voice
     // session, e.g. EDGE_KIOSK_MASCOT_CONVERSATION=listening (the
     // backend's names, see MascotInputs.h). Unset in normal use.
@@ -211,6 +226,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("promptStore", prompts);
     engine.rootContext()->setContextProperty("stressStore", stress);
     engine.rootContext()->setContextProperty("voiceCall", voiceCall);
+    engine.rootContext()->setContextProperty("taskSessionStore", taskSessionStore);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
     engine.rootContext()->setContextProperty("perfRecorder", perfRecorder);
     engine.rootContext()->setContextProperty("mascot", mascot);
