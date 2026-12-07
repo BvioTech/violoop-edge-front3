@@ -23,6 +23,7 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/TestVerdictStore.cpp src/TestVerdictStore.h
     src/StateDir.cpp src/StateDir.h
     src/SystemStats.cpp src/SystemStats.h
+    src/TaskSessionStore.cpp src/TaskSessionStore.h
     src/PerfRecorder.cpp src/PerfRecorder.h
     src/PromptStore.cpp src/PromptStore.h
     src/UnixSignalWatcher.cpp src/UnixSignalWatcher.h
@@ -52,6 +53,7 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/CornerTag.qml
         qml/DatePill.qml
         qml/TaskCard.qml
+        qml/AgentTaskCard.qml
         qml/HiddenTapTarget.qml
         qml/ArcGlowBackdrop.qml
         qml/StatusDot.qml
@@ -195,3 +197,10 @@ qt_add_executable(test_voice_call_store
 )
 target_link_libraries(test_voice_call_store PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME voice_call_store COMMAND test_voice_call_store)
+
+qt_add_executable(test_task_session_store
+    tests/test_task_session_store.cpp
+    src/TaskSessionStore.cpp src/TaskSessionStore.h
+)
+target_link_libraries(test_task_session_store PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME task_session_store COMMAND test_task_session_store)
