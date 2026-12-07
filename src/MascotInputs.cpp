@@ -200,6 +200,8 @@ void MascotInputs::syncWorkingCondition()
             : m_taskWorkingId;
         m_director->set(MascotDirector::Working, key);
     } else {
+        m_lastGoalWorkingId.clear();
+        m_lastGoalSessionId.clear();
         m_director->clear(MascotDirector::Working);
     }
 }

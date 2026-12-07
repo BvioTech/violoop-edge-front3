@@ -413,6 +413,11 @@ private slots:
         QCOMPARE(f.clip(), QString("done"));
         f.inputs.setActiveTaskSession(QString());
         QTRY_COMPARE(f.clip(), QString("rest"));
+        // Once Working has ended, a subsequent fallback task in the same
+        // conversation must NOT reuse the stale goalId ("g1") and must rotate
+        // to the next work clip ("read" -> "type").
+        f.inputs.setActiveTaskSession(QStringLiteral("s"));
+        QCOMPARE(f.clip(), QString("type"));
     }
 
     void offlineOutranksWaiting()
