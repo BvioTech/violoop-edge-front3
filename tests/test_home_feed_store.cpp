@@ -132,6 +132,50 @@ private slots:
         QCOMPARE(store.activeChatMessages().at(1).toMap().value(QStringLiteral("content")).toString(),
                  QStringLiteral("好的，已整理。"));
     }
+
+    void accountSwitchClearsOldChatsAndDropsStaleSessionPoll()
+    {
+        HomeFeedStore store(60000);
+        QSignalSpy getSpy(&store, &HomeFeedStore::getRequested);
+        store.start();
+        // Seed initial account A feed; initial pre-account /session/list is revalidated.
+        store.responseReceived(HomeFeedStore::feedPath(), 200, QString::fromUtf8(
+            "{\"accountId\":\"acc-A\",\"offer\":{\"id\":\"proactive:p1\",\"source\":\"device_proactive\","
+            "\"title\":\"旧账号建议\",\"status\":\"submitted\",\"sessionId\":\"p1\"}}"));
+        store.responseReceived(HomeFeedStore::sessionListPath(), 200, QString::fromUtf8(
+            "{\"data\":[{\"id\":\"s-pre-auth\",\"title\":\"未确认账号前的旧聊天\",\"updatedAt\":1700000000500}]}"));
+        QCOMPARE(store.recentChats().size(), 0);
+        store.responseReceived(HomeFeedStore::sessionListPath(), 200, QString::fromUtf8(
+            "{\"data\":[{\"id\":\"s-a\",\"title\":\"账号A聊天\",\"updatedAt\":1700000001000}]}"));
+        store.loadChatHistory(QStringLiteral("s-a"));
+        QCOMPARE(store.recentChats().size(), 1);
+        QCOMPARE(store.activeChatId(), QStringLiteral("s-a"));
+
+        // Start a session refresh and a feed refresh for acc-A, then switch account via auth:changed before they return.
+        getSpy.clear();
+        store.refreshAll();
+        store.eventReceived(QStringLiteral("auth:changed"), QStringLiteral("{\"accountId\":\"acc-B\"}"));
+        QVERIFY(!store.hasOffer());
+        QCOMPARE(store.recentChats().size(), 0);
+        QVERIFY(store.activeChatId().isEmpty());
+
+        // Stale acc-A /home/feed reply must be dropped and queued replacement dispatched.
+        store.responseReceived(HomeFeedStore::feedPath(), 200, QString::fromUtf8(
+            "{\"accountId\":\"acc-A\",\"offer\":{\"id\":\"proactive:p1\",\"title\":\"旧账号建议\"}}"));
+        QVERIFY(!store.hasOffer());
+
+        // Stale acc-A /session/list reply must be dropped and re-requested for acc-B.
+        store.responseReceived(HomeFeedStore::sessionListPath(), 200, QString::fromUtf8(
+            "{\"data\":[{\"id\":\"s-a-stale\",\"title\":\"泄漏聊天\",\"updatedAt\":1700000009000}]}"));
+        QCOMPARE(store.recentChats().size(), 0);
+        QVERIFY(getSpy.count() >= 4);
+
+        // Fresh acc-B /session/list reply populates cleanly.
+        store.responseReceived(HomeFeedStore::sessionListPath(), 200, QString::fromUtf8(
+            "{\"data\":[{\"id\":\"s-b\",\"title\":\"账号B聊天\",\"updatedAt\":1700000010000}]}"));
+        QCOMPARE(store.recentChats().size(), 1);
+        QCOMPARE(store.recentChats().at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("s-b"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestHomeFeedStore)

@@ -41,7 +41,7 @@ public:
     static QString feedPath() { return QStringLiteral("/home/feed"); }
     static QString offerActionPath() { return QStringLiteral("/home/offer/action"); }
     static QString helperReadPath() { return QStringLiteral("/home/helper-notices/read"); }
-    static QString sessionListPath() { return QStringLiteral("/session/list?limit=40&offset=0"); }
+    static QString sessionListPath() { return QStringLiteral("/session/list?excludeProactive=1&limit=20&offset=0"); }
     static QString chatHistoryPathFor(const QString &sessionId);
 
     QVariantMap offer() const { return m_offer; }
@@ -52,7 +52,7 @@ public:
     QVariantList helperNotices() const { return m_helperNotices; }
     bool desktopConnected() const { return m_desktopConnected; }
 
-    bool offerActionPending() const { return m_offerActionPending; }
+    bool offerActionPending() const { return m_offerActionInFlight && m_offerActionEpoch == m_accountEpoch; }
     QString offerActionError() const { return m_offerActionError; }
     QString noticeBusyId() const { return m_noticeBusyId; }
     QString noticeErrorId() const { return m_noticeErrorId; }
@@ -94,6 +94,7 @@ private:
     void applyFeedObject(const QJsonObject &obj);
     void applySessionsObject(const QJsonObject &obj);
     void applyChatHistoryObject(const QJsonObject &obj);
+    void handleAccountChanged(const QString &nextAccountId, bool clearFeedNow, bool refreshFeedNow);
     void requestFeed();
     void requestSessions();
     void dispatchChatHistory();
@@ -106,11 +107,13 @@ private:
     QVariantList m_helperNotices;
     bool m_desktopConnected = false;
 
-    bool m_offerActionPending = false;
+    bool m_offerActionInFlight = false;
     QString m_offerActionId;
     QString m_offerActionInstanceId;
     QString m_offerActionName;
     QString m_offerActionError;
+    quint64 m_offerActionEpoch = 0;
+    quint64 m_accountEpoch = 0;
 
     QString m_noticeBusyId;
     QString m_noticeErrorId;
@@ -129,11 +132,16 @@ private:
     bool m_chatHistoryQueued = false;
 
     bool m_started = false;
+    QString m_accountId;
+    bool m_hasAccountId = false;
     bool m_feedInFlight = false;
+    bool m_feedQueued = false;
     quint64 m_feedVersion = 0;
     quint64 m_feedRequestVersion = 0;
     bool m_sessionsInFlight = false;
     bool m_sessionsQueued = false;
+    quint64 m_sessionsVersion = 0;
+    quint64 m_sessionsRequestVersion = 0;
     QTimer m_fallbackTimer;
     QTimer m_chatDebounceTimer;
 };

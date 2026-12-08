@@ -55,20 +55,28 @@ Item {
     readonly property real heroTy: root.heroStartTy * (1.0 - root.fullscreenProgress)
 
     // Hero priority model (aligned with VioLoop-Box-UI proactive-home.js):
-    //   1. Active PC workflow offer (`offer`)
+    //   1. Active PC workflow/activity offer (`offer`, live desktop source)
     //   2. Freshest ready TabTab reply/file draft (`reply`)
-    //   3. Live running Agent task (`task`)
-    //   4. Standing invitation (`invitation`) — always available to start voice call
+    //   3. Live running Agent task (`task`, busy)
+    //   4. Recent device-side proactive result (`offer`, `source === "device_proactive"`)
+    //   5. Recently completed/retained Agent task card (`task`, idle)
+    //   6. Standing invitation (`invitation`) — always available to start voice call
     readonly property var liveOffer: homeFeedStore.hasOffer ? homeFeedStore.offer : null
+    readonly property bool offerIsDeviceProactive: root.liveOffer !== null && root.liveOffer.source === "device_proactive"
     readonly property var liveReply: homeFeedStore.hasReadyDraft ? homeFeedStore.topReadyDraft : null
     readonly property var primaryTask: (taskSessionStore.sessions && taskSessionStore.sessions.length > 0)
                                        ? taskSessionStore.sessions[0] : null
+    readonly property bool hasRunningPrimaryTask: root.primaryTask !== null && root.primaryTask.isBusy !== false
 
     readonly property string heroMode: {
-        if (root.liveOffer !== null)
+        if (root.liveOffer !== null && !root.offerIsDeviceProactive)
             return "offer"
         if (root.liveReply !== null)
             return "reply"
+        if (root.hasRunningPrimaryTask)
+            return "task"
+        if (root.liveOffer !== null)
+            return "offer"
         if (root.primaryTask !== null)
             return "task"
         return "invitation"
@@ -76,8 +84,10 @@ Item {
 
     readonly property bool chatReaderOpen: homeFeedStore.activeChatId.length > 0
     readonly property string offerStatus: root.liveOffer ? (root.liveOffer.status || "offer") : ""
-    readonly property bool offerAcceptBlocked: homeFeedStore.offerActionPending || root.offerStatus === "pending"
+    readonly property bool offerAcceptBlocked: root.heroMode === "offer"
+        && (homeFeedStore.offerActionPending || root.offerStatus === "pending")
     readonly property bool offerAwaitingChoice: root.heroMode === "offer"
+        && !root.offerIsDeviceProactive
         && !root.offerAcceptBlocked
         && (root.offerStatus === "offer" || root.offerStatus === "error")
 
@@ -107,7 +117,7 @@ Item {
             if (homeFeedStore.offerActionPending || root.offerStatus === "pending")
                 return i18n.proactiveStarting
             if (root.offerStatus === "submitted")
-                return i18n.stageStatusRunning
+                return root.offerIsDeviceProactive ? i18n.proactiveLabel : i18n.stageStatusRunning
             if (root.offerStatus === "error")
                 return i18n.stageStatusError
             return i18n.proactiveLabel
@@ -183,7 +193,7 @@ Item {
             if (homeFeedStore.offerActionPending || root.offerStatus === "pending")
                 return i18n.proactiveStarting
             if (root.offerStatus === "submitted")
-                return i18n.proactiveViewTask
+                return root.offerIsDeviceProactive ? i18n.proactiveViewResult : i18n.proactiveViewTask
             if (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
                 return i18n.proactiveRetry
             return i18n.proactiveDoIt
@@ -232,6 +242,11 @@ Item {
                 return
             if (root.offerStatus === "submitted") {
                 const sid = root.liveOffer.sessionId || ""
+                if (root.offerIsDeviceProactive && sid.length > 0) {
+                    root.activeChatTitle = root.liveOffer.title || i18n.recentChatUntitled
+                    homeFeedStore.loadChatHistory(sid)
+                    return
+                }
                 const tasks = taskSessionStore.sessions || []
                 let inStage = false
                 for (let i = 0; i < tasks.length; ++i) {
@@ -791,6 +806,7 @@ Item {
                                 spacing: 4
 
                                 Rectangle {
+                                    visible: root.liveOffer !== null && root.liveOffer.source !== "activity"
                                     width: parent.width
                                     height: 52
                                     radius: 8
