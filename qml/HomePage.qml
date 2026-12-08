@@ -11,7 +11,7 @@ import EdgeFrontQt.Core
 //    running task / device proactive result / standing invitation + `台账 ›`;
 //  - Bottom Helper Section: unread Helper Messages OR Figure-2 unconfigured
 //    helper setup prompt (`可以去设置一下小帮手哦` + `去设置 ›`);
-//  - Below the fold (scrollable): secondary tasks + account-scoped Recent Chats.
+//  - Below the fold (only if needed): secondary active agent tasks.
 Item {
     id: root
 
@@ -56,12 +56,13 @@ Item {
     readonly property real fullscreenFloorOpacity: Math.max(0.0, Math.min(1.0, (root.fullscreenProgress - 0.35) / 0.65))
 
     // Upper Hero Stage geometry: giant clock on the left, 3D Vio + wall-phone
-    // shortcut on the right, sitting cleanly above the recessed proactive card.
+    // shortcut on the right, visually centered on the same horizontal axis
+    // above the recessed proactive card.
     readonly property int homeGutter: 56
-    readonly property int heroStageHeight: 408
+    readonly property int heroStageHeight: 388
     readonly property int mascotSlotSize: 356
     readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 116
-    readonly property real mascotSlotRestY: root.topInset + Math.round((root.heroStageHeight - root.mascotSlotSize) * 0.5) + 4
+    readonly property real mascotSlotRestY: root.topInset + Math.round((root.heroStageHeight - root.mascotSlotSize) * 0.5) + 14
 
     // Smooth GPU 2D hero transform from the resting home slot to full screen.
     readonly property real heroStartScale: root.height > 0
@@ -564,14 +565,16 @@ Item {
                 width: parent.width
                 height: root.heroStageHeight
 
-                // Left: Giant tabular clock + Date & Weekday directly underneath
+                // Left: Giant tabular clock + Date & Weekday tucked tightly underneath,
+                // aligned horizontally with 3D Vio's visual center.
                 Column {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: 4
-                    spacing: 16
+                    anchors.verticalCenterOffset: -10
+                    spacing: 4
 
                     Row {
+                        height: 140
                         spacing: 14
 
                         Text {
@@ -582,8 +585,8 @@ Item {
                             font.pixelSize: 184
                             font.weight: Font.DemiBold
                             font.letterSpacing: -6.0
-                            lineHeight: 0.92
-                            anchors.verticalCenter: parent.verticalCenter
+                            height: parent.height
+                            verticalAlignment: Text.AlignVCenter
                         }
 
                         Text {
@@ -595,7 +598,7 @@ Item {
                             font.pixelSize: 32
                             font.weight: Font.DemiBold
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 28
+                            anchors.bottomMargin: 12
                         }
                     }
 
@@ -615,7 +618,7 @@ Item {
                     id: homeWallPhoneShortcut
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.topMargin: 26
+                    anchors.topMargin: 52
                     width: 100
                     height: 174
 
@@ -643,20 +646,32 @@ Item {
             Item {
                 id: proactiveHero
                 width: parent.width
-                height: proactiveCard.implicitHeight + 34
+                height: proactiveCard.implicitHeight + 36
                 z: 5
 
                 Rectangle {
                     id: proactiveCard
                     width: parent.width
-                    implicitHeight: proactiveCardCol.implicitHeight + 56
+                    implicitHeight: proactiveCardCol.implicitHeight + 60
                     height: implicitHeight
-                    radius: 28
+                    radius: 30
                     border.width: 1
-                    border.color: root.cardHighlighted ? "#30544C" : "#222927"
+                    border.color: root.cardHighlighted ? "#447A6D" : "#354A44"
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: root.cardHighlighted ? "#151F1C" : "#111514" }
-                        GradientStop { position: 1.0; color: root.cardHighlighted ? "#0D1311" : "#0B0E0D" }
+                        GradientStop { position: 0.0; color: root.cardHighlighted ? "#1C2E29" : "#18221F" }
+                        GradientStop { position: 1.0; color: root.cardHighlighted ? "#111B18" : "#111715" }
+                    }
+
+                    // Subtle top glass rim highlight for clear card elevation on pure black.
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 28
+                        anchors.rightMargin: 28
+                        anchors.top: parent.top
+                        anchors.topMargin: 1
+                        height: 1
+                        color: root.cardHighlighted ? "#3381D8D7" : "#22FFFFFF"
                     }
 
                     Column {
@@ -664,9 +679,9 @@ Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.leftMargin: 34
-                        anchors.rightMargin: 34
-                        anchors.topMargin: 28
+                        anchors.leftMargin: 36
+                        anchors.rightMargin: 36
+                        anchors.topMargin: 30
                         spacing: 20
 
                         // Top header strip inside card: [SignalGlyph + label] ...... [台账 ›]
@@ -1366,156 +1381,6 @@ Item {
                         isBusy: modelData.isBusy !== false
                         animateActive: root.visible && !root.mascotFullscreen
                         onClicked: root.openTaskStage(modelData.sessionId || "")
-                    }
-                }
-            }
-
-            // ── Section 4: Recent Chats (`.feed-history`, scrolled below fold) ─
-            Column {
-                id: recentChatsSection
-                width: parent.width
-                spacing: 0
-
-                // Empty / Loading / Error state when no chats exist
-                Item {
-                    visible: (homeFeedStore.recentChats || []).length === 0
-                    width: parent.width
-                    height: 136
-
-                    Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: "#303331"
-                    }
-
-                    Column {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
-
-                        Text {
-                            text: i18n.recentChatsTitle
-                            color: "#B4B9B7"
-                            font.family: theme.fontFamily
-                            font.pixelSize: 22
-                            font.weight: Font.Medium
-                        }
-
-                        Row {
-                            spacing: 18
-
-                            Text {
-                                text: !homeFeedStore.chatsLoaded
-                                      ? i18n.recentChatsLoading
-                                      : (homeFeedStore.chatsError.length > 0
-                                         ? i18n.recentChatsFailed
-                                         : i18n.recentChatsEmpty)
-                                color: "#9EA7A2"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 24
-                            }
-
-                            Text {
-                                visible: homeFeedStore.chatsLoaded && homeFeedStore.chatsError.length > 0
-                                text: i18n.proactiveRetry
-                                color: "#BBDFD3"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 24
-                                font.underline: true
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.margins: -8
-                                    onClicked: homeFeedStore.refreshChats()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Individual recent chat cards matching `.feed-chat`
-                Repeater {
-                    model: homeFeedStore.recentChats || []
-                    delegate: Item {
-                        width: recentChatsSection.width
-                        implicitHeight: chatCardCol.implicitHeight + 48
-                        height: implicitHeight
-
-                        readonly property var chat: modelData
-
-                        Rectangle {
-                            width: parent.width
-                            height: 1
-                            color: "#303331"
-                        }
-
-                        Column {
-                            id: chatCardCol
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 12
-
-                            Row {
-                                spacing: 18
-
-                                Text {
-                                    text: i18n.recentChatLabel
-                                    color: "#B4B9B7"
-                                    font.family: theme.fontFamily
-                                    font.pixelSize: 22
-                                    font.weight: Font.Medium
-                                }
-
-                                Text {
-                                    text: i18n.formatHomeTime(chat.updatedAtMs)
-                                    color: "#9EA7A2"
-                                    font.family: theme.fontFamily
-                                    font.pixelSize: 22
-                                }
-                            }
-
-                            Item {
-                                width: parent.width
-                                height: Math.max(38, chatTitleText.implicitHeight)
-
-                                Text {
-                                    id: chatTitleText
-                                    anchors.left: parent.left
-                                    anchors.right: chatArrow.left
-                                    anchors.rightMargin: 16
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: (chat.title && chat.title.length > 0)
-                                          ? chat.title : i18n.recentChatUntitled
-                                    textFormat: Text.PlainText
-                                    color: "#EEEFEC"
-                                    font.family: theme.fontFamily
-                                    font.pixelSize: 31
-                                    font.weight: Font.Medium
-                                    wrapMode: Text.WordWrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                }
-
-                                Text {
-                                    id: chatArrow
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "›"
-                                    color: "#9FAEA8"
-                                    font.pixelSize: 30
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                root.activeChatTitle = (chat.title && chat.title.length > 0)
-                                    ? chat.title : i18n.recentChatUntitled
-                                homeFeedStore.loadChatHistory(chat.id)
-                            }
-                        }
                     }
                 }
             }

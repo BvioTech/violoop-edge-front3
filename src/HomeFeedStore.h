@@ -11,8 +11,7 @@
 //     messages from `GET /home/feed` + SSE `home:feed`;
 //   - Offer actions (`POST /home/offer/action`: accept / useful / dismiss);
 //   - Helper notice acknowledgement (`POST /home/helper-notices/read`);
-//   - Recent chat sessions (`GET /session/list?limit=8&offset=0`) and on-demand
-//     transcript reader (`GET /chat/history?sessionId=...&limit=50`).
+//   - On-demand transcript reader (`GET /chat/history?sessionId=...&limit=50`).
 class HomeFeedStore : public QObject
 {
     Q_OBJECT
@@ -29,9 +28,6 @@ class HomeFeedStore : public QObject
     Q_PROPERTY(QString offerActionError READ offerActionError NOTIFY offerActionChanged)
     Q_PROPERTY(QString noticeBusyId READ noticeBusyId NOTIFY noticeActionChanged)
     Q_PROPERTY(QString noticeErrorId READ noticeErrorId NOTIFY noticeActionChanged)
-    Q_PROPERTY(QVariantList recentChats READ recentChats NOTIFY chatsChanged)
-    Q_PROPERTY(bool chatsLoaded READ chatsLoaded NOTIFY chatsChanged)
-    Q_PROPERTY(QString chatsError READ chatsError NOTIFY chatsChanged)
     Q_PROPERTY(QString activeChatId READ activeChatId NOTIFY activeChatChanged)
     Q_PROPERTY(QVariantList activeChatMessages READ activeChatMessages NOTIFY activeChatChanged)
     Q_PROPERTY(bool activeChatLoading READ activeChatLoading NOTIFY activeChatChanged)
@@ -43,7 +39,6 @@ public:
     static QString feedPath() { return QStringLiteral("/home/feed"); }
     static QString offerActionPath() { return QStringLiteral("/home/offer/action"); }
     static QString helperReadPath() { return QStringLiteral("/home/helper-notices/read"); }
-    static QString sessionListPath() { return QStringLiteral("/session/list?excludeProactive=1&limit=20&offset=0"); }
     static QString chatHistoryPathFor(const QString &sessionId);
 
     QVariantMap offer() const { return m_offer; }
@@ -61,10 +56,6 @@ public:
     QString noticeBusyId() const { return m_noticeBusyId; }
     QString noticeErrorId() const { return m_noticeErrorId; }
 
-    QVariantList recentChats() const { return m_recentChats; }
-    bool chatsLoaded() const { return m_chatsLoaded; }
-    QString chatsError() const { return m_chatsError; }
-
     QString activeChatId() const { return m_activeChatId; }
     QVariantList activeChatMessages() const { return m_activeChatMessages; }
     bool activeChatLoading() const { return m_activeChatLoading; }
@@ -72,7 +63,6 @@ public:
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void refreshAll();
-    Q_INVOKABLE void refreshChats();
     Q_INVOKABLE void actOnOffer(const QString &id, const QString &action,
                                 const QString &instanceId = QString());
     Q_INVOKABLE void markHelperNoticeRead(const QString &id);
@@ -89,18 +79,15 @@ signals:
     void feedChanged();
     void offerActionChanged();
     void noticeActionChanged();
-    void chatsChanged();
     void activeChatChanged();
     void getRequested(const QString &path);
     void postRequested(const QString &path, const QString &bodyJson);
 
 private:
     void applyFeedObject(const QJsonObject &obj);
-    void applySessionsObject(const QJsonObject &obj);
     void applyChatHistoryObject(const QJsonObject &obj);
     void handleAccountChanged(const QString &nextAccountId, bool clearFeedNow, bool refreshFeedNow);
     void requestFeed();
-    void requestSessions();
     void dispatchChatHistory();
     static qint64 parseTimestampMs(const QJsonValue &val);
     static QString stripThinkingTags(const QString &text);
@@ -124,10 +111,6 @@ private:
     QString m_noticeBusyId;
     QString m_noticeErrorId;
 
-    QVariantList m_recentChats;
-    bool m_chatsLoaded = false;
-    QString m_chatsError;
-
     QString m_activeChatId;
     QString m_activeChatPath;
     QVariantList m_activeChatMessages;
@@ -144,10 +127,5 @@ private:
     bool m_feedQueued = false;
     quint64 m_feedVersion = 0;
     quint64 m_feedRequestVersion = 0;
-    bool m_sessionsInFlight = false;
-    bool m_sessionsQueued = false;
-    quint64 m_sessionsVersion = 0;
-    quint64 m_sessionsRequestVersion = 0;
     QTimer m_fallbackTimer;
-    QTimer m_chatDebounceTimer;
 };

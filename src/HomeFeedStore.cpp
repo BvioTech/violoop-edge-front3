@@ -7,8 +7,6 @@
 #include <QRegularExpression>
 #include <QUrl>
 
-#include <algorithm>
-
 namespace {
 bool isChatHistoryPath(const QString &path)
 {
@@ -28,10 +26,6 @@ HomeFeedStore::HomeFeedStore(int fallbackPollMs, QObject *parent)
 {
     m_fallbackTimer.setInterval(qMax(1000, fallbackPollMs));
     connect(&m_fallbackTimer, &QTimer::timeout, this, &HomeFeedStore::refreshAll);
-
-    m_chatDebounceTimer.setSingleShot(true);
-    m_chatDebounceTimer.setInterval(250);
-    connect(&m_chatDebounceTimer, &QTimer::timeout, this, &HomeFeedStore::requestSessions);
 }
 
 void HomeFeedStore::start()
@@ -46,12 +40,6 @@ void HomeFeedStore::start()
 void HomeFeedStore::refreshAll()
 {
     requestFeed();
-    requestSessions();
-}
-
-void HomeFeedStore::refreshChats()
-{
-    requestSessions();
 }
 
 void HomeFeedStore::eventsConnected()
@@ -80,22 +68,14 @@ void HomeFeedStore::eventReceived(const QString &type, const QString &data)
         return;
     }
 
-    if (type == QLatin1String("session:created")
-        || type == QLatin1String("session:updated")
-        || type == QLatin1String("session:deleted")
-        || type == QLatin1String("session:titleUpdated")
-        || type == QLatin1String("message:created")) {
-        if (m_started)
-            m_chatDebounceTimer.start();
-        if (type == QLatin1String("message:created") && !m_activeChatId.isEmpty()) {
-            const QJsonObject obj = QJsonDocument::fromJson(data.toUtf8()).object();
-            const QString sid = obj.value(QLatin1String("sessionId")).toString();
-            if (sid.isEmpty() || sid == m_activeChatId) {
-                if (m_chatHistoryInFlight)
-                    m_chatHistoryQueued = true;
-                else
-                    dispatchChatHistory();
-            }
+    if (type == QLatin1String("message:created") && !m_activeChatId.isEmpty()) {
+        const QJsonObject obj = QJsonDocument::fromJson(data.toUtf8()).object();
+        const QString sid = obj.value(QLatin1String("sessionId")).toString();
+        if (sid.isEmpty() || sid == m_activeChatId) {
+            if (m_chatHistoryInFlight)
+                m_chatHistoryQueued = true;
+            else
+                dispatchChatHistory();
         }
     }
 }
@@ -218,40 +198,6 @@ void HomeFeedStore::responseReceived(const QString &path, int statusCode, const 
         return;
     }
 
-    if (path == sessionListPath()) {
-        m_sessionsInFlight = false;
-        const bool stale = (m_sessionsRequestVersion != m_sessionsVersion);
-        const bool runQueued = m_sessionsQueued || stale;
-        m_sessionsQueued = false;
-        if (stale) {
-            if (m_started)
-                requestSessions();
-            return;
-        }
-        if (statusCode < 200 || statusCode >= 300) {
-            m_chatsLoaded = true;
-            m_chatsError = QStringLiteral("HTTP %1").arg(statusCode);
-            emit chatsChanged();
-            if (runQueued)
-                requestSessions();
-            return;
-        }
-        QJsonParseError err;
-        const QJsonDocument doc = QJsonDocument::fromJson(body.toUtf8(), &err);
-        if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-            m_chatsLoaded = true;
-            m_chatsError = QStringLiteral("Invalid JSON");
-            emit chatsChanged();
-            if (runQueued)
-                requestSessions();
-            return;
-        }
-        applySessionsObject(doc.object());
-        if (runQueued)
-            requestSessions();
-        return;
-    }
-
     if (path == offerActionPath()) {
         if (!m_offerActionInFlight)
             return;
@@ -362,23 +308,6 @@ void HomeFeedStore::requestFailed(const QString &path, const QString &errorStrin
             requestFeed();
         return;
     }
-    if (path == sessionListPath()) {
-        m_sessionsInFlight = false;
-        const bool stale = (m_sessionsRequestVersion != m_sessionsVersion);
-        const bool runQueued = m_sessionsQueued || stale;
-        m_sessionsQueued = false;
-        if (stale) {
-            if (m_started)
-                requestSessions();
-            return;
-        }
-        m_chatsLoaded = true;
-        m_chatsError = errorString;
-        emit chatsChanged();
-        if (runQueued)
-            requestSessions();
-        return;
-    }
     if (path == offerActionPath()) {
         if (!m_offerActionInFlight)
             return;
@@ -464,21 +393,10 @@ void HomeFeedStore::handleAccountChanged(const QString &nextAccountId, bool clea
         }
     }
 
-    ++m_sessionsVersion;
-    m_chatDebounceTimer.stop();
     clearActiveChat();
-    if (!m_recentChats.isEmpty() || !m_chatsError.isEmpty() || m_chatsLoaded) {
-        m_recentChats.clear();
-        m_chatsError.clear();
-        m_chatsLoaded = false;
-        emit chatsChanged();
-    }
-    if (m_started) {
-        if (refreshFeedNow) {
-            ++m_feedVersion;
-            requestFeed();
-        }
-        requestSessions();
+    if (m_started && refreshFeedNow) {
+        ++m_feedVersion;
+        requestFeed();
     }
 }
 
@@ -494,18 +412,6 @@ void HomeFeedStore::requestFeed()
     emit getRequested(feedPath());
 }
 
-void HomeFeedStore::requestSessions()
-{
-    if (m_sessionsInFlight) {
-        m_sessionsQueued = true;
-        return;
-    }
-    m_sessionsInFlight = true;
-    m_sessionsQueued = false;
-    m_sessionsRequestVersion = m_sessionsVersion;
-    emit getRequested(sessionListPath());
-}
-
 void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
 {
     if (obj.contains(QLatin1String("accountId"))) {
@@ -515,19 +421,8 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
         } else if (!m_hasAccountId) {
             m_accountId = nextAccount;
             m_hasAccountId = true;
-            // Clear and revalidate any unverified chats fetched before account identity was known.
-            if (m_sessionsInFlight || !m_recentChats.isEmpty() || !m_activeChatId.isEmpty()) {
-                ++m_sessionsVersion;
+            if (!m_activeChatId.isEmpty())
                 clearActiveChat();
-                if (!m_recentChats.isEmpty() || !m_chatsError.isEmpty() || m_chatsLoaded) {
-                    m_recentChats.clear();
-                    m_chatsError.clear();
-                    m_chatsLoaded = false;
-                    emit chatsChanged();
-                }
-                if (m_started)
-                    requestSessions();
-            }
         }
     }
 
@@ -652,51 +547,6 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
 
     if (changed)
         emit feedChanged();
-}
-
-void HomeFeedStore::applySessionsObject(const QJsonObject &obj)
-{
-    QJsonArray arr;
-    const QJsonValue dataVal = obj.value(QLatin1String("data"));
-    if (dataVal.isArray()) {
-        arr = dataVal.toArray();
-    } else if (dataVal.isObject() && dataVal.toObject().value(QLatin1String("sessions")).isArray()) {
-        arr = dataVal.toObject().value(QLatin1String("sessions")).toArray();
-    } else if (obj.value(QLatin1String("sessions")).isArray()) {
-        arr = obj.value(QLatin1String("sessions")).toArray();
-    }
-
-    QVariantList rows;
-    rows.reserve(arr.size());
-    for (const QJsonValue &val : arr) {
-        if (!val.isObject())
-            continue;
-        const QJsonObject s = val.toObject();
-        const QString id = s.value(QLatin1String("id")).toString().trimmed();
-        if (id.isEmpty())
-            continue;
-        const qint64 updatedMs = parseTimestampMs(s.value(QLatin1String("updatedAt")));
-        const qint64 createdMs = parseTimestampMs(s.value(QLatin1String("createdAt")));
-        QVariantMap row;
-        row.insert(QStringLiteral("id"), id);
-        row.insert(QStringLiteral("title"), s.value(QLatin1String("title")).toString().trimmed());
-        row.insert(QStringLiteral("updatedAtMs"), updatedMs > 0 ? updatedMs : createdMs);
-        rows.append(row);
-    }
-
-    std::stable_sort(rows.begin(), rows.end(), [](const QVariant &a, const QVariant &b) {
-        return a.toMap().value(QStringLiteral("updatedAtMs")).toLongLong()
-            > b.toMap().value(QStringLiteral("updatedAtMs")).toLongLong();
-    });
-    if (rows.size() > 6)
-        rows = rows.mid(0, 6);
-
-    const bool changed = (rows != m_recentChats) || !m_chatsLoaded || !m_chatsError.isEmpty();
-    m_recentChats = std::move(rows);
-    m_chatsLoaded = true;
-    m_chatsError.clear();
-    if (changed)
-        emit chatsChanged();
 }
 
 void HomeFeedStore::applyChatHistoryObject(const QJsonObject &obj)

@@ -18,9 +18,8 @@ private slots:
         QVERIFY(!store.hasHelpers());
 
         store.start();
-        QCOMPARE(getSpy.count(), 2);
+        QCOMPARE(getSpy.count(), 1);
         QCOMPARE(getSpy.at(0).at(0).toString(), HomeFeedStore::feedPath());
-        QCOMPARE(getSpy.at(1).at(0).toString(), HomeFeedStore::sessionListPath());
 
         const QString payload = QString::fromUtf8(
             "{"
@@ -156,48 +155,41 @@ private slots:
                  QStringLiteral("好的，已整理。"));
     }
 
-    void accountSwitchClearsOldChatsAndDropsStaleSessionPoll()
+    void accountSwitchClearsOldFeedAndDropsStalePoll()
     {
         HomeFeedStore store(60000);
         QSignalSpy getSpy(&store, &HomeFeedStore::getRequested);
         store.start();
-        // Seed initial account A feed; initial pre-account /session/list is revalidated.
+        // Seed initial account A feed and open an active proactive transcript.
         store.responseReceived(HomeFeedStore::feedPath(), 200, QString::fromUtf8(
-            "{\"accountId\":\"acc-A\",\"offer\":{\"id\":\"proactive:p1\",\"source\":\"device_proactive\","
+            "{\"accountId\":\"acc-A\",\"hasHelpers\":false,\"offer\":{\"id\":\"proactive:p1\",\"source\":\"device_proactive\","
             "\"title\":\"旧账号建议\",\"status\":\"submitted\",\"sessionId\":\"p1\"}}"));
-        store.responseReceived(HomeFeedStore::sessionListPath(), 200, QString::fromUtf8(
-            "{\"data\":[{\"id\":\"s-pre-auth\",\"title\":\"未确认账号前的旧聊天\",\"updatedAt\":1700000000500}]}"));
-        QCOMPARE(store.recentChats().size(), 0);
-        store.responseReceived(HomeFeedStore::sessionListPath(), 200, QString::fromUtf8(
-            "{\"data\":[{\"id\":\"s-a\",\"title\":\"账号A聊天\",\"updatedAt\":1700000001000}]}"));
-        store.loadChatHistory(QStringLiteral("s-a"));
-        QCOMPARE(store.recentChats().size(), 1);
-        QCOMPARE(store.activeChatId(), QStringLiteral("s-a"));
+        store.loadChatHistory(QStringLiteral("p1"));
+        QCOMPARE(store.activeChatId(), QStringLiteral("p1"));
+        QVERIFY(store.helperPresenceKnown());
 
-        // Start a session refresh and a feed refresh for acc-A, then switch account via auth:changed before they return.
+        // Start a feed refresh for acc-A, then switch account via auth:changed before it returns.
         getSpy.clear();
         store.refreshAll();
         store.eventReceived(QStringLiteral("auth:changed"), QStringLiteral("{\"accountId\":\"acc-B\"}"));
         QVERIFY(!store.hasOffer());
-        QCOMPARE(store.recentChats().size(), 0);
+        QVERIFY(!store.helperPresenceKnown());
         QVERIFY(store.activeChatId().isEmpty());
 
         // Stale acc-A /home/feed reply must be dropped and queued replacement dispatched.
         store.responseReceived(HomeFeedStore::feedPath(), 200, QString::fromUtf8(
-            "{\"accountId\":\"acc-A\",\"offer\":{\"id\":\"proactive:p1\",\"title\":\"旧账号建议\"}}"));
+            "{\"accountId\":\"acc-A\",\"hasHelpers\":true,\"offer\":{\"id\":\"proactive:p1\",\"title\":\"旧账号建议\"}}"));
         QVERIFY(!store.hasOffer());
+        QVERIFY(!store.helperPresenceKnown());
+        QCOMPARE(getSpy.count(), 2);
 
-        // Stale acc-A /session/list reply must be dropped and re-requested for acc-B.
-        store.responseReceived(HomeFeedStore::sessionListPath(), 200, QString::fromUtf8(
-            "{\"data\":[{\"id\":\"s-a-stale\",\"title\":\"泄漏聊天\",\"updatedAt\":1700000009000}]}"));
-        QCOMPARE(store.recentChats().size(), 0);
-        QVERIFY(getSpy.count() >= 4);
-
-        // Fresh acc-B /session/list reply populates cleanly.
-        store.responseReceived(HomeFeedStore::sessionListPath(), 200, QString::fromUtf8(
-            "{\"data\":[{\"id\":\"s-b\",\"title\":\"账号B聊天\",\"updatedAt\":1700000010000}]}"));
-        QCOMPARE(store.recentChats().size(), 1);
-        QCOMPARE(store.recentChats().at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("s-b"));
+        // Fresh acc-B /home/feed reply populates cleanly.
+        store.responseReceived(HomeFeedStore::feedPath(), 200, QString::fromUtf8(
+            "{\"accountId\":\"acc-B\",\"hasHelpers\":false,\"offer\":{\"id\":\"proactive:p2\",\"title\":\"账号B建议\"}}"));
+        QVERIFY(store.hasOffer());
+        QCOMPARE(store.offer().value(QStringLiteral("id")).toString(), QStringLiteral("proactive:p2"));
+        QVERIFY(store.helperPresenceKnown());
+        QVERIFY(!store.hasHelpers());
     }
 };
 

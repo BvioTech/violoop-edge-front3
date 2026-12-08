@@ -73,12 +73,7 @@ QtObject {
             return (d.getMonth() + 1) + "月" + d.getDate() + "日 · " + weekdaysZh[d.getDay()]
         return monthsEn[d.getMonth()] + " " + d.getDate() + " · " + weekdaysEn[d.getDay()]
     }
-    readonly property string recentChatsTitle: zh ? "近期聊天" : "Recent chats"
-    readonly property string recentChatLabel: zh ? "近期聊天" : "Recent chat"
     readonly property string recentChatUntitled: zh ? "未命名聊天" : "Untitled chat"
-    readonly property string recentChatsLoading: zh ? "正在加载聊天…" : "Loading chats…"
-    readonly property string recentChatsFailed: zh ? "近期聊天加载失败。" : "Couldn’t load recent chats."
-    readonly property string recentChatsEmpty: zh ? "暂无近期聊天。" : "No recent chats yet."
     readonly property string chatLoading: zh ? "正在加载对话…" : "Loading conversation…"
     readonly property string chatLoadFailed: zh ? "这条聊天加载失败。" : "Couldn’t load this chat."
     readonly property string chatEmpty: zh ? "暂无可显示的消息。" : "No messages to show yet."
