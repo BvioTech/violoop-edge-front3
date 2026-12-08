@@ -49,12 +49,30 @@ QtObject {
     }
 
     // Helper messages & recent chats (VioLoop-Box-UI helper-messages.js / home-feed.js)
-    readonly property string helperMessageLabel: zh ? "小帮手消息" : "Helper message"
+    readonly property string helperMessageLabel: zh ? "小帮手消息" : "Helper messages"
+    readonly property string helperSetupCopy: zh ? "可以去设置一下小帮手哦" : "You can set up a helper."
+    readonly property string helperSetupCta: zh ? "去设置" : "Set up"
+    readonly property string helperSetupModalTitle: zh ? "设置小帮手" : "Set up a helper"
+    readonly property string helperSetupModalBody: zh
+        ? "你可以在电脑端 Violoop 中创建和管理小帮手，也可以直接通过语音告诉 Vio 你想设置的小帮手。"
+        : "You can create and manage helpers in the Violoop desktop app, or tell Vio by voice what helper you’d like to set up."
+    readonly property string helperSetupModalVoiceCta: zh ? "语音创建小帮手" : "Set up by voice"
+    readonly property string helperSetupModalClose: zh ? "关闭" : "Close"
     readonly property string helperMarkRead: zh ? "知道了" : "Got it"
     readonly property string helperMarkingRead: zh ? "正在标记…" : "Marking as read…"
     readonly property string helperMarkReadFailed: zh
         ? "这条消息未能标记为已读，请重试。"
         : "Couldn’t mark this message as read. Try again."
+
+    function formatClockDate(d) {
+        const weekdaysZh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const weekdaysEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        if (zh)
+            return (d.getMonth() + 1) + "月" + d.getDate() + "日 · " + weekdaysZh[d.getDay()]
+        return monthsEn[d.getMonth()] + " " + d.getDate() + " · " + weekdaysEn[d.getDay()]
+    }
     readonly property string recentChatsTitle: zh ? "近期聊天" : "Recent chats"
     readonly property string recentChatLabel: zh ? "近期聊天" : "Recent chat"
     readonly property string recentChatUntitled: zh ? "未命名聊天" : "Untitled chat"

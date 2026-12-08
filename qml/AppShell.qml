@@ -145,9 +145,9 @@ ApplicationWindow {
                 anchors.top: parent.top
                 height: implicitHeight
                 showClock: nav.depth === 1
-                opacity: nav.depth === 1 ? (homePage.chatReaderOpen ? 0.0 : homePage.homeUiOpacity) : 1.0
+                opacity: nav.depth === 1 ? ((homePage.chatReaderOpen || homePage.helperSetupModalOpen) ? 0.0 : homePage.homeUiOpacity) : 1.0
                 visible: opacity > 0.001
-                devEntryEnabled: nav.depth === 1 && !homePage.chatReaderOpen && !homePage.mascotFullscreen && homePage.fullscreenProgress < 0.05
+                devEntryEnabled: nav.depth === 1 && !homePage.chatReaderOpen && !homePage.helperSetupModalOpen && !homePage.mascotFullscreen && homePage.fullscreenProgress < 0.05
                 onDevMenuRequested: nav.push("DevMenuPage.qml")
                 transform: Translate {
                     y: nav.depth === 1 ? -16.0 * (1.0 - homePage.homeUiOpacity) : 0.0

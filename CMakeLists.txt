@@ -166,6 +166,7 @@ if(NOT WALL_RECEIVER_MAGIC STREQUAL "676c5446")
     message(FATAL_ERROR "assets/call/wall-phone-receiver.glb is not a binary glTF file")
 endif()
 configure_file(assets/call/wall-visortech-base.png assets/call/wall-visortech-base.png COPYONLY)
+configure_file(assets/call/wall-phone-shortcut.png assets/call/wall-phone-shortcut.png COPYONLY)
 configure_file(assets/call/wall-phone-receiver.glb assets/call/wall-phone-receiver.glb COPYONLY)
 
 target_link_libraries(violoop_edge_kiosk_qt PRIVATE

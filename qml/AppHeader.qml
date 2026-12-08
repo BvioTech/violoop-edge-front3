@@ -1,9 +1,9 @@
 import QtQuick
 
 // Shared kiosk header.
-// - On HomePage (`showClock: true`), matches VioLoop-Box-UI's topbar: clean
-//   tabular clock on the left, compact connection icons + device pill on the
-//   right, and a subtle `#292B2C` bottom hairline.
+// - On HomePage (`showClock: true`), renders an ultra-slim ambient status bar
+//   (compact WiFi + Cloud + device selector pill on the top right, no bottom
+//   hairline) so the Hero Clock & 3D Vio stage owns the top of the screen.
 // - On sub-pages (`showClock: false`), keeps the full hardware status cluster
 //   on the left and the device pill on the right.
 Item {
@@ -17,26 +17,7 @@ Item {
 
     signal devMenuRequested()
 
-    implicitHeight: showClock ? 104 : theme.spacing.headerHeight
-
-    // Live wall clock for the home topbar (respects 12h / 24h display setting).
-    property var now: new Date()
-    readonly property bool twelveHour: homeStore.timeFormat === "12h"
-    readonly property string clockText: {
-        const h = root.twelveHour ? (root.now.getHours() % 12 || 12) : root.now.getHours()
-        const hh = root.twelveHour ? ("" + h) : (h < 10 ? ("0" + h) : ("" + h))
-        const mm = root.now.getMinutes() < 10 ? ("0" + root.now.getMinutes()) : ("" + root.now.getMinutes())
-        return hh + ":" + mm
-    }
-    readonly property string periodText: root.now.getHours() < 12 ? "AM" : "PM"
-
-    Timer {
-        interval: 1000
-        repeat: true
-        running: root.showClock && root.visible
-        triggeredOnStart: true
-        onTriggered: root.now = new Date()
-    }
+    implicitHeight: showClock ? 76 : theme.spacing.headerHeight
 
     readonly property color wifiColor: !statusStore.wifiKnown
                                        ? theme.colors.neutral
@@ -87,37 +68,8 @@ Item {
         anchors.bottom: parent.bottom
         anchors.leftMargin: root.showClock ? 56 : theme.spacing.headerHorizontal
         anchors.rightMargin: root.showClock ? 56 : theme.spacing.headerHorizontal
-        anchors.topMargin: root.showClock ? 16 : theme.spacing.headerTop
-        anchors.bottomMargin: root.showClock ? 16 : theme.spacing.headerBottom
-
-        // Home mode: left tabular clock (VioLoop-Box-UI `.home-stamp .clock`)
-        Row {
-            visible: root.showClock
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
-
-            Text {
-                text: root.clockText
-                color: "#F3F3F1"
-                font.family: theme.fontFamily
-                font.pixelSize: 64
-                font.weight: Font.Medium
-                font.letterSpacing: -2.2
-                anchors.verticalCenter: parent.verticalCenter
-            }
-
-            Text {
-                visible: root.twelveHour
-                text: root.periodText
-                color: "#9C9F9F"
-                font.family: theme.fontFamily
-                font.pixelSize: 22
-                font.weight: Font.Medium
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 12
-            }
-        }
+        anchors.topMargin: root.showClock ? 12 : theme.spacing.headerTop
+        anchors.bottomMargin: root.showClock ? 8 : theme.spacing.headerBottom
 
         // Sub-page mode: full hardware status glyph cluster on the left
         Row {
@@ -248,18 +200,6 @@ Item {
                 }
             }
         }
-    }
-
-    // Bottom hairline divider on HomePage matching VioLoop-Box-UI `.topbar`
-    Rectangle {
-        visible: root.showClock
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: 56
-        anchors.rightMargin: 56
-        anchors.bottom: parent.bottom
-        height: 1
-        color: "#292B2C"
     }
 
     function wifiLevel(signal) {

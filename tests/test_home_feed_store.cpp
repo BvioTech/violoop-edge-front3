@@ -14,6 +14,9 @@ private slots:
         QSignalSpy getSpy(&store, &HomeFeedStore::getRequested);
         QSignalSpy feedSpy(&store, &HomeFeedStore::feedChanged);
 
+        QVERIFY(!store.helperPresenceKnown());
+        QVERIFY(!store.hasHelpers());
+
         store.start();
         QCOMPARE(getSpy.count(), 2);
         QCOMPARE(getSpy.at(0).at(0).toString(), HomeFeedStore::feedPath());
@@ -46,7 +49,27 @@ private slots:
         QVERIFY(store.hasReadyDraft());
         QCOMPARE(store.topReadyDraft().value(QStringLiteral("id")).toString(), QStringLiteral("d1"));
         QCOMPARE(store.helperNotices().size(), 1);
+        QVERIFY(store.helperPresenceKnown());
+        QVERIFY(store.hasHelpers());
         QVERIFY(feedSpy.count() >= 1);
+
+        // Explicit hasHelpers=false marks helper presence known so setup prompt can render.
+        store.eventReceived(QStringLiteral("home:feed"), QString::fromUtf8(
+            "{\"desktopConnected\":true,\"hasHelpers\":false,\"helperNotices\":[]}"));
+        QVERIFY(store.helperPresenceKnown());
+        QVERIFY(!store.hasHelpers());
+
+        // Missing hasHelpers with empty notices keeps presence unknown (no false prompt on older backends).
+        store.eventReceived(QStringLiteral("home:feed"), QString::fromUtf8(
+            "{\"desktopConnected\":true,\"helperNotices\":[]}"));
+        QVERIFY(!store.helperPresenceKnown());
+        QVERIFY(!store.hasHelpers());
+
+        // Signed-out feed keeps helper presence unknown even if hasHelpers is false.
+        store.eventReceived(QStringLiteral("home:feed"), QString::fromUtf8(
+            "{\"accountId\":\"\",\"desktopConnected\":false,\"hasHelpers\":false,\"helperNotices\":[]}"));
+        QVERIFY(!store.helperPresenceKnown());
+        QVERIFY(!store.hasHelpers());
     }
 
     void offerActionSingleFlightAndErrorScoping()

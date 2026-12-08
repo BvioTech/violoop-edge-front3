@@ -1,25 +1,48 @@
 import QtQuick
 import EdgeFrontQt.Core
 
-// Redesigned HomePage faithfully matching the VioLoop-Box-UI 2026-12-07 design
-// (`proactive-card.css`, `proactive-home.js`, `home-feed.css`, `helper-messages.js`):
-//  - Topbar clock + status glyphs live in AppHeader (`showClock: true`);
-//  - First-screen Hero: proactive suggestion / reply draft / active task /
-//    standing invitation on the left + live 3D MascotScene on the right
-//    (tapping Vio zooms smoothly into full-screen mode with 3D wall-phone call);
-//  - Bottom feed (peeking at the foot of screen 1, scrollable): unread Helper
-//    Messages (`小帮手消息`) + Recent Chats (`近期聊天`) with inline reader;
-//  - Right-edge Task Stage handle & swipe-left shortcut -> TaskStagePage.qml.
+// Redesigned HomePage implementing Plan B (Floating Luminous Clock + Recessed
+// Proactive Action Card) combined with VioLoop-Box-UI 2 features:
+//  - Ultra-slim status bar in AppHeader (`topInset: 76`);
+//  - Upper Hero Stage: giant desk-readable clock (`184px`) with date + weekday
+//    directly below on the left, live 3D MascotScene + wall-phone call shortcut
+//    on the right;
+//  - Middle Recessed Glass Proactive Action Card: active offer / TabTab reply /
+//    running task / device proactive result / standing invitation + `台账 ›`;
+//  - Bottom Helper Section: unread Helper Messages OR Figure-2 unconfigured
+//    helper setup prompt (`可以去设置一下小帮手哦` + `去设置 ›`);
+//  - Below the fold (scrollable): secondary tasks + account-scoped Recent Chats.
 Item {
     id: root
 
-    property real topInset: 104
+    property real topInset: 76
     property bool mascotFullscreen: initialMascotFullscreen
     property bool wallCallPreview: initialMascotFullscreen && initialWallCallActive
     property bool hangupNoticeActive: false
     property bool feedbackMenuOpen: false
+    property bool helperSetupModalOpen: false
     property string expandedNoticeId: ""
     property string activeChatTitle: ""
+
+    // Live wall clock for the giant Hero Clock (respects 12h / 24h setting).
+    property var now: new Date()
+    readonly property bool twelveHour: homeStore.timeFormat === "12h"
+    readonly property string clockText: {
+        const h = root.twelveHour ? (root.now.getHours() % 12 || 12) : root.now.getHours()
+        const hh = root.twelveHour ? ("" + h) : (h < 10 ? ("0" + h) : ("" + h))
+        const mm = root.now.getMinutes() < 10 ? ("0" + root.now.getMinutes()) : ("" + root.now.getMinutes())
+        return hh + ":" + mm
+    }
+    readonly property string periodText: root.now.getHours() < 12 ? "AM" : "PM"
+    readonly property string clockDateText: i18n.formatClockDate(root.now)
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.visible
+        triggeredOnStart: true
+        onTriggered: root.now = new Date()
+    }
 
     property real fullscreenProgress: initialMascotFullscreen ? 1.0 : 0.0
     readonly property bool fullscreenLayerActive: root.mascotFullscreen || root.fullscreenProgress > 0.001
@@ -32,13 +55,13 @@ Item {
     readonly property bool wallPhoneVisible: root.fullscreenLayerActive && root.wallPhoneSlideProgress > 0.001
     readonly property real fullscreenFloorOpacity: Math.max(0.0, Math.min(1.0, (root.fullscreenProgress - 0.35) / 0.65))
 
-    // Hero mascot slot geometry: large, balanced companion on the right side of
-    // the proactive hero card (matches VioLoop-Box-UI screenshot proportions).
+    // Upper Hero Stage geometry: giant clock on the left, 3D Vio + wall-phone
+    // shortcut on the right, sitting cleanly above the recessed proactive card.
     readonly property int homeGutter: 56
-    readonly property int mascotSlotSize: 380
-    readonly property real heroContentHeight: Math.max(580, (root.height - root.topInset) - (root.activeHelperNotice !== null ? 228 : 140))
-    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize + 24
-    readonly property real mascotSlotRestY: root.topInset + 72 + Math.max(0, (root.heroContentHeight - 72 - root.mascotSlotSize) * 0.5)
+    readonly property int heroStageHeight: 408
+    readonly property int mascotSlotSize: 356
+    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 116
+    readonly property real mascotSlotRestY: root.topInset + Math.round((root.heroStageHeight - root.mascotSlotSize) * 0.5) + 4
 
     // Smooth GPU 2D hero transform from the resting home slot to full screen.
     readonly property real heroStartScale: root.height > 0
@@ -224,6 +247,19 @@ Item {
         return list[0]
     }
 
+    readonly property bool showHelperSetup: root.activeHelperNotice === null
+        && homeFeedStore.helperPresenceKnown
+        && !homeFeedStore.hasHelpers
+    readonly property bool cardHighlighted: root.heroMode !== "invitation"
+
+    function startQuickVoiceCall() {
+        root.feedbackMenuOpen = false
+        root.helperSetupModalOpen = false
+        root.enterMascotFullscreen()
+        if (!voiceCall.active)
+            voiceCall.startCall()
+    }
+
     function sourceName(app) {
         const lower = (app || "").toLowerCase()
         if (lower === "lark" || lower === "feishu")
@@ -237,6 +273,7 @@ Item {
 
     function triggerPrimaryAction() {
         root.feedbackMenuOpen = false
+        root.helperSetupModalOpen = false
         if (root.heroMode === "offer") {
             if (root.offerAcceptBlocked)
                 return
@@ -290,6 +327,7 @@ Item {
 
     onMascotFullscreenChanged: {
         root.feedbackMenuOpen = false
+        root.helperSetupModalOpen = false
         fullscreenTransition.stop()
         if (!root.visible) {
             root.fullscreenProgress = root.mascotFullscreen ? 1.0 : 0.0
@@ -320,6 +358,7 @@ Item {
     onVisibleChanged: {
         if (!visible) {
             root.feedbackMenuOpen = false
+            root.helperSetupModalOpen = false
             homeFeedStore.clearActiveChat()
             if (root.mascotFullscreen)
                 root.exitMascotFullscreen()
@@ -346,6 +385,8 @@ Item {
         target: homeFeedStore
         function onFeedChanged() {
             root.feedbackMenuOpen = false
+            if (!root.showHelperSetup)
+                root.helperSetupModalOpen = false
             if (root.expandedNoticeId.length > 0 && root.activeHelperNotice === null)
                 root.expandedNoticeId = ""
         }
@@ -389,12 +430,14 @@ Item {
 
     function openTaskStage(sessionId) {
         root.feedbackMenuOpen = false
+        root.helperSetupModalOpen = false
         taskSessionStore.selectedSessionId = sessionId || ""
         nav.push("TaskStagePage.qml")
     }
 
     function openCommitmentLedger() {
         root.feedbackMenuOpen = false
+        root.helperSetupModalOpen = false
         nav.push("CommitmentPage.qml")
     }
 
@@ -460,10 +503,25 @@ Item {
                        : y >= 0.68 ? Mascot.TouchLowerMiddle : Mascot.TouchMiddle)
     }
 
-    // Pure black home canvas matching VioLoop-Box-UI (`--screen: #000`)
+    // Pure black AMOLED home canvas with subtle top-left cyan ambient wash
     Rectangle {
         anchors.fill: parent
         color: theme.colors.stageSurface
+    }
+
+    Rectangle {
+        x: -120
+        y: -140
+        width: 760
+        height: 580
+        radius: 380
+        opacity: root.homeUiOpacity * 0.9
+        visible: opacity > 0.001
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#1B81D8D7" }
+            GradientStop { position: 0.65; color: "#0681D8D7" }
+            GradientStop { position: 1.0; color: "#00000000" }
+        }
     }
 
     // Scrollable home feed below AppHeader ------------------------------------
@@ -476,7 +534,8 @@ Item {
         anchors.bottom: parent.bottom
         opacity: root.homeUiOpacity
         visible: root.homeUiOpacity > 0.001
-        enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05 && homeFeedStore.activeChatId.length === 0
+        enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05
+                 && homeFeedStore.activeChatId.length === 0 && !root.helperSetupModalOpen
         clip: true
         contentWidth: width
         contentHeight: Math.max(height, feedColumn.implicitHeight + 48)
@@ -499,271 +558,173 @@ Item {
             width: feed.width - root.homeGutter * 2
             spacing: 0
 
-            // ── Section 1: Proactive Hero Card (`.proactive-card`) ───────────
+            // ── Section 1: Upper Hero Stage (Giant Clock + Date | 3D Vio + Wall Phone) ──
             Item {
-                id: proactiveHero
+                id: clockHeroStage
                 width: parent.width
-                height: Math.max(root.heroContentHeight, heroLeftCol.implicitHeight + 132)
+                height: root.heroStageHeight
 
-                // Top header strip: [SignalGlyph + label] ......... [台账 >]
-                Item {
-                    id: heroTopBar
+                // Left: Giant tabular clock + Date & Weekday directly underneath
+                Column {
                     anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.topMargin: 28
-                    height: 44
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: 4
+                    spacing: 16
 
                     Row {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 12
+                        spacing: 14
 
-                        SignalGlyph {
-                            accentColor: root.heroAccent
-                            pulsing: homeFeedStore.offerActionPending
-                                     || root.offerStatus === "pending"
-                                     || (root.heroMode === "task" && root.primaryTask && root.primaryTask.isBusy)
+                        Text {
+                            text: root.clockText
+                            textFormat: Text.PlainText
+                            color: "#F5F6F4"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 184
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: -6.0
+                            lineHeight: 0.92
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
-                            text: root.heroHeaderLabel
+                            visible: root.twelveHour
+                            text: root.periodText
                             textFormat: Text.PlainText
-                            color: "#D2E1DD"
+                            color: "#81D8D7"
                             font.family: theme.fontFamily
-                            font.pixelSize: 24
-                            font.weight: Font.Medium
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        Text {
-                            visible: root.heroHeaderChannel.length > 0
-                            text: root.heroHeaderChannel
-                            textFormat: Text.PlainText
-                            color: "#A9B6B0"
-                            font.family: theme.fontFamily
-                            font.pixelSize: 22
-                            anchors.verticalCenter: parent.verticalCenter
+                            font.pixelSize: 32
+                            font.weight: Font.DemiBold
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 28
                         }
                     }
 
-                    // Right-aligned "台账 >" link matching screenshot
-                    Item {
-                        id: ledgerLinkBox
-                        visible: root.ledgerAvailable && root.heroMode !== "reply"
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: ledgerLinkRow.implicitWidth
-                        height: 44
-
-                        Row {
-                            id: ledgerLinkRow
-                            anchors.centerIn: parent
-                            spacing: 8
-
-                            Text {
-                                text: i18n.homeLedgerEntry
-                                color: "#A6B7B0"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 24
-                                font.weight: Font.Medium
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            Text {
-                                text: "›"
-                                color: "#A6B7B0"
-                                font.pixelSize: 30
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            anchors.margins: -12
-                            onClicked: root.openCommitmentLedger()
-                        }
+                    Text {
+                        text: root.clockDateText
+                        textFormat: Text.PlainText
+                        color: "#9AA9A4"
+                        font.family: theme.fontFamily
+                        font.pixelSize: 30
+                        font.weight: Font.Medium
+                        leftPadding: 6
                     }
                 }
 
-                // Left copy + actions column (Right side is occupied by 3D Vio)
-                Column {
-                    id: heroLeftCol
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: 24
-                    width: Math.round(parent.width * 0.57)
-                    spacing: 20
+                // Right upper corner beside Vio: Wall-phone call shortcut matching Figure 2
+                Item {
+                    id: homeWallPhoneShortcut
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.topMargin: 26
+                    width: 100
+                    height: 174
 
-                    // Hero Headline (`确认下周排期`)
-                    Text {
-                        width: parent.width
-                        text: root.heroTitle
-                        textFormat: Text.PlainText
-                        color: "#F3F3F1"
-                        font.family: theme.fontFamily
-                        font.pixelSize: 54
-                        font.weight: Font.DemiBold
-                        lineHeight: 1.2
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
+                    Image {
+                        anchors.fill: parent
+                        source: callWallShortcutUrl
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true
+                        opacity: homeWallPhoneArea.pressed ? 0.72 : 0.96
+                        scale: homeWallPhoneArea.pressed ? 0.95 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
                     }
 
-                    // Body copy (`讨论里提了三个时间。要我起草一条消息确认吗？`)
-                    Text {
-                        visible: root.heroBody.length > 0
-                        width: parent.width
-                        text: root.heroBody
-                        textFormat: Text.PlainText
-                        color: (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
-                               ? theme.colors.stageError
-                               : "#AFB9B6"
-                        font.family: theme.fontFamily
-                        font.pixelSize: 26
-                        lineHeight: 1.48
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
+                    MouseArea {
+                        id: homeWallPhoneArea
+                        anchors.fill: parent
+                        anchors.margins: -12
+                        onClicked: root.startQuickVoiceCall()
+                    }
+                }
+            }
+
+            // ── Section 2: Recessed Glass Proactive Action Card ──────────────
+            Item {
+                id: proactiveHero
+                width: parent.width
+                height: proactiveCard.implicitHeight + 34
+                z: 5
+
+                Rectangle {
+                    id: proactiveCard
+                    width: parent.width
+                    implicitHeight: proactiveCardCol.implicitHeight + 56
+                    height: implicitHeight
+                    radius: 28
+                    border.width: 1
+                    border.color: root.cardHighlighted ? "#30544C" : "#222927"
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: root.cardHighlighted ? "#151F1C" : "#111514" }
+                        GradientStop { position: 1.0; color: root.cardHighlighted ? "#0D1311" : "#0B0E0D" }
                     }
 
-                    // Reply draft / attachment preview (when heroMode === "reply")
                     Column {
-                        visible: root.heroMode === "reply"
-                                 && root.liveReply !== null
-                                 && ((root.liveReply.draft && root.liveReply.draft.length > 0)
-                                     || (root.liveReply.fileName && root.liveReply.fileName.length > 0))
-                        width: parent.width
-                        spacing: 8
+                        id: proactiveCardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 34
+                        anchors.rightMargin: 34
+                        anchors.topMargin: 28
+                        spacing: 20
 
-                        Row {
-                            visible: root.liveReply && root.liveReply.draft && root.liveReply.draft.length > 0
+                        // Top header strip inside card: [SignalGlyph + label] ...... [台账 ›]
+                        Item {
+                            id: heroTopBar
                             width: parent.width
-                            spacing: 12
+                            height: 36
 
-                            Text {
-                                id: draftTag
-                                text: i18n.proactiveDraftLabel
-                                color: "#96BCB1"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 22
-                                font.weight: Font.Medium
-                            }
+                            Row {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 12
 
-                            Text {
-                                width: parent.width - draftTag.implicitWidth - 12
-                                text: root.liveReply ? (root.liveReply.draft || "") : ""
-                                textFormat: Text.PlainText
-                                color: "#B6C0BC"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 23
-                                wrapMode: Text.WordWrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        Row {
-                            visible: root.liveReply && root.liveReply.fileName && root.liveReply.fileName.length > 0
-                            width: parent.width
-                            spacing: 12
-
-                            Text {
-                                id: fileTag
-                                text: i18n.proactiveFileLabel
-                                color: "#96BCB1"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 22
-                                font.weight: Font.Medium
-                            }
-
-                            Text {
-                                width: parent.width - fileTag.implicitWidth - 12
-                                text: root.liveReply ? (root.liveReply.fileName || "") : ""
-                                textFormat: Text.PlainText
-                                color: "#B6C0BC"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 23
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
-                            }
-                        }
-                    }
-
-                    // Action row: [帮我做 >]   [反馈 v]
-                    Item {
-                        width: parent.width
-                        height: 66
-
-                        Row {
-                            id: actionRow
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 24
-
-                            // Primary dark-mint pill button matching screenshot
-                            Rectangle {
-                                id: primaryBtn
-                                visible: root.heroMode !== "offer"
-                                         || root.offerStatus === "submitted"
-                                         || root.offerStatus === "pending"
-                                         || homeFeedStore.offerActionPending
-                                         || (root.liveOffer && root.liveOffer.localExecution === true)
-                                height: 62
-                                width: primaryBtnRow.implicitWidth + 46
-                                radius: 12
-                                color: primaryBtnArea.pressed ? "#1C352C" : "#14251F"
-                                border.width: 1
-                                border.color: "#38514B"
-                                opacity: root.offerAcceptBlocked ? 0.65 : 1.0
-
-                                Row {
-                                    id: primaryBtnRow
-                                    anchors.centerIn: parent
-                                    spacing: 12
-
-                                    Text {
-                                        text: root.primaryButtonLabel
-                                        color: "#C3EDE0"
-                                        font.family: theme.fontFamily
-                                        font.pixelSize: 25
-                                        font.weight: Font.Medium
-                                        anchors.verticalCenter: parent.verticalCenter
-                                    }
-
-                                    Text {
-                                        visible: !root.offerAcceptBlocked
-                                        text: "›"
-                                        color: "#C3EDE0"
-                                        font.pixelSize: 30
-                                        anchors.verticalCenter: parent.verticalCenter
-                                    }
+                                SignalGlyph {
+                                    accentColor: root.heroAccent
+                                    pulsing: homeFeedStore.offerActionPending
+                                             || root.offerStatus === "pending"
+                                             || (root.heroMode === "task" && root.primaryTask && root.primaryTask.isBusy)
+                                    anchors.verticalCenter: parent.verticalCenter
                                 }
 
-                                MouseArea {
-                                    id: primaryBtnArea
-                                    anchors.fill: parent
-                                    enabled: !root.offerAcceptBlocked
-                                    onClicked: root.triggerPrimaryAction()
+                                Text {
+                                    text: root.heroHeaderLabel
+                                    textFormat: Text.PlainText
+                                    color: "#B4DFD7"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 23
+                                    font.weight: Font.Medium
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    visible: root.heroHeaderChannel.length > 0
+                                    text: root.heroHeaderChannel
+                                    textFormat: Text.PlainText
+                                    color: "#98A9A3"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 21
+                                    anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
 
-                            // Feedback dropdown trigger (`反馈 ⌄`), visible for active offers
                             Item {
-                                id: feedbackTrigger
-                                visible: root.offerAwaitingChoice
-                                width: feedbackRow.implicitWidth + 16
-                                height: 62
+                                id: ledgerLinkBox
+                                visible: root.ledgerAvailable && root.heroMode !== "reply"
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: ledgerLinkRow.implicitWidth
+                                height: 36
 
                                 Row {
-                                    id: feedbackRow
+                                    id: ledgerLinkRow
                                     anchors.centerIn: parent
-                                    spacing: 8
+                                    spacing: 6
 
                                     Text {
-                                        text: i18n.proactiveFeedback
-                                        color: root.feedbackMenuOpen ? "#D8E7DF" : "#AAB6B0"
+                                        text: i18n.homeLedgerEntry
+                                        color: "#9DB2AA"
                                         font.family: theme.fontFamily
                                         font.pixelSize: 23
                                         font.weight: Font.Medium
@@ -771,93 +732,411 @@ Item {
                                     }
 
                                     Text {
-                                        text: root.feedbackMenuOpen ? "⌃" : "⌄"
-                                        color: root.feedbackMenuOpen ? "#D8E7DF" : "#AAB6B0"
-                                        font.pixelSize: 22
+                                        text: "›"
+                                        color: "#9DB2AA"
+                                        font.pixelSize: 28
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
                                 }
 
                                 MouseArea {
                                     anchors.fill: parent
-                                    onClicked: root.feedbackMenuOpen = !root.feedbackMenuOpen
+                                    anchors.margins: -12
+                                    onClicked: root.openCommitmentLedger()
                                 }
                             }
                         }
 
-                        // Inline popover for feedback options (`与我相关` / `与我无关`)
-                        Rectangle {
-                            visible: root.feedbackMenuOpen && root.offerAwaitingChoice
-                            x: primaryBtn.width + 24
-                            y: -implicitHeight - 8
-                            width: Math.max(210, fbOptionsCol.implicitWidth + 16)
-                            implicitHeight: fbOptionsCol.implicitHeight + 16
+                        // Card main content: Left copy + Right CTA & feedback
+                        Item {
+                            width: parent.width
+                            implicitHeight: Math.max(heroLeftCol.implicitHeight, heroRightActions.implicitHeight)
                             height: implicitHeight
-                            radius: 12
-                            color: "#141B18"
-                            border.width: 1
-                            border.color: "#35413C"
-                            z: 10
 
                             Column {
-                                id: fbOptionsCol
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 4
+                                id: heroLeftCol
+                                anchors.left: parent.left
+                                anchors.right: heroRightActions.left
+                                anchors.rightMargin: 32
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 10
 
-                                Rectangle {
-                                    visible: root.liveOffer !== null && root.liveOffer.source !== "activity"
+                                // Headline (`确认下周排期`)
+                                Text {
                                     width: parent.width
-                                    height: 52
-                                    radius: 8
-                                    color: usefulArea.pressed ? "#22302B" : "transparent"
+                                    text: root.heroTitle
+                                    textFormat: Text.PlainText
+                                    color: "#F3F3F1"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 42
+                                    font.weight: Font.DemiBold
+                                    lineHeight: 1.2
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
 
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 16
-                                        text: i18n.proactiveUseful
-                                        color: "#E2EBE6"
-                                        font.family: theme.fontFamily
-                                        font.pixelSize: 22
+                                // Body copy (`讨论里提了三个时间。要我起草一条消息确认吗？`)
+                                Text {
+                                    visible: root.heroBody.length > 0
+                                    width: parent.width
+                                    text: root.heroBody
+                                    textFormat: Text.PlainText
+                                    color: (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
+                                           ? theme.colors.stageError
+                                           : "#A3B0AC"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 24
+                                    lineHeight: 1.42
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+
+                                // Reply draft / attachment preview (when heroMode === "reply")
+                                Column {
+                                    visible: root.heroMode === "reply"
+                                             && root.liveReply !== null
+                                             && ((root.liveReply.draft && root.liveReply.draft.length > 0)
+                                                 || (root.liveReply.fileName && root.liveReply.fileName.length > 0))
+                                    width: parent.width
+                                    spacing: 6
+
+                                    Row {
+                                        visible: root.liveReply && root.liveReply.draft && root.liveReply.draft.length > 0
+                                        width: parent.width
+                                        spacing: 10
+
+                                        Text {
+                                            id: draftTag
+                                            text: i18n.proactiveDraftLabel
+                                            color: "#96BCB1"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 21
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            width: parent.width - draftTag.implicitWidth - 10
+                                            text: root.liveReply ? (root.liveReply.draft || "") : ""
+                                            textFormat: Text.PlainText
+                                            color: "#B6C0BC"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 22
+                                            wrapMode: Text.WordWrap
+                                            maximumLineCount: 2
+                                            elide: Text.ElideRight
+                                        }
                                     }
 
-                                    MouseArea {
-                                        id: usefulArea
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            root.feedbackMenuOpen = false
-                                            if (root.liveOffer)
-                                                homeFeedStore.actOnOffer(root.liveOffer.id, "useful", root.liveOffer.instanceId || "")
+                                    Row {
+                                        visible: root.liveReply && root.liveReply.fileName && root.liveReply.fileName.length > 0
+                                        width: parent.width
+                                        spacing: 10
+
+                                        Text {
+                                            id: fileTag
+                                            text: i18n.proactiveFileLabel
+                                            color: "#96BCB1"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 21
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            width: parent.width - fileTag.implicitWidth - 10
+                                            text: root.liveReply ? (root.liveReply.fileName || "") : ""
+                                            textFormat: Text.PlainText
+                                            color: "#B6C0BC"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 22
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 1
                                         }
                                     }
                                 }
+                            }
+
+                            // Right column: Primary CTA button + Feedback trigger stacked cleanly
+                            Column {
+                                id: heroRightActions
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.max(primaryBtn.visible ? primaryBtn.width : 0,
+                                                feedbackTrigger.visible ? feedbackTrigger.width : 0)
+                                spacing: 12
 
                                 Rectangle {
-                                    width: parent.width
-                                    height: 52
-                                    radius: 8
-                                    color: dismissArea.pressed ? "#22302B" : "transparent"
+                                    id: primaryBtn
+                                    visible: root.heroMode !== "offer"
+                                             || root.offerStatus === "submitted"
+                                             || root.offerStatus === "pending"
+                                             || homeFeedStore.offerActionPending
+                                             || (root.liveOffer && root.liveOffer.localExecution === true)
+                                    anchors.right: parent.right
+                                    height: 64
+                                    width: Math.max(168, primaryBtnRow.implicitWidth + 48)
+                                    radius: 16
+                                    color: primaryBtnArea.pressed ? "#1D4438" : "#14322A"
+                                    border.width: 1
+                                    border.color: "#356B5E"
+                                    opacity: root.offerAcceptBlocked ? 0.65 : 1.0
 
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 16
-                                        text: i18n.proactiveDismiss
-                                        color: "#E2EBE6"
-                                        font.family: theme.fontFamily
-                                        font.pixelSize: 22
+                                    Row {
+                                        id: primaryBtnRow
+                                        anchors.centerIn: parent
+                                        spacing: 10
+
+                                        Text {
+                                            text: root.primaryButtonLabel
+                                            color: "#D6F2E9"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 25
+                                            font.weight: Font.Medium
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+
+                                        Text {
+                                            visible: !root.offerAcceptBlocked
+                                            text: "›"
+                                            color: "#D6F2E9"
+                                            font.pixelSize: 30
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
                                     }
 
                                     MouseArea {
-                                        id: dismissArea
+                                        id: primaryBtnArea
                                         anchors.fill: parent
-                                        onClicked: {
-                                            root.feedbackMenuOpen = false
-                                            if (root.liveOffer)
-                                                homeFeedStore.actOnOffer(root.liveOffer.id, "dismiss", root.liveOffer.instanceId || "")
+                                        enabled: !root.offerAcceptBlocked
+                                        onClicked: root.triggerPrimaryAction()
+                                    }
+                                }
+
+                                Item {
+                                    id: feedbackTrigger
+                                    visible: root.offerAwaitingChoice
+                                    anchors.right: parent.right
+                                    width: feedbackRow.implicitWidth + 16
+                                    height: 44
+
+                                    Row {
+                                        id: feedbackRow
+                                        anchors.centerIn: parent
+                                        spacing: 8
+
+                                        Text {
+                                            text: i18n.proactiveFeedback
+                                            color: root.feedbackMenuOpen ? "#D8E7DF" : "#97A8A2"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 22
+                                            font.weight: Font.Medium
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+
+                                        Text {
+                                            text: root.feedbackMenuOpen ? "⌃" : "⌄"
+                                            color: root.feedbackMenuOpen ? "#D8E7DF" : "#97A8A2"
+                                            font.pixelSize: 21
+                                            anchors.verticalCenter: parent.verticalCenter
                                         }
                                     }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -8
+                                        onClicked: root.feedbackMenuOpen = !root.feedbackMenuOpen
+                                    }
+                                }
+                            }
+
+                            // Inline popover for feedback options (`与我相关` / `与我无关`)
+                            Rectangle {
+                                visible: root.feedbackMenuOpen && root.offerAwaitingChoice
+                                anchors.right: parent.right
+                                y: -implicitHeight - 10
+                                width: Math.max(220, fbOptionsCol.implicitWidth + 16)
+                                implicitHeight: fbOptionsCol.implicitHeight + 16
+                                height: implicitHeight
+                                radius: 14
+                                color: "#141B18"
+                                border.width: 1
+                                border.color: "#35413C"
+                                z: 20
+
+                                Column {
+                                    id: fbOptionsCol
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 4
+
+                                    Rectangle {
+                                        visible: root.liveOffer !== null && root.liveOffer.source !== "activity"
+                                        width: parent.width
+                                        height: 52
+                                        radius: 8
+                                        color: usefulArea.pressed ? "#22302B" : "transparent"
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 16
+                                            text: i18n.proactiveUseful
+                                            color: "#E2EBE6"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 22
+                                        }
+
+                                        MouseArea {
+                                            id: usefulArea
+                                            anchors.fill: parent
+                                            onClicked: {
+                                                root.feedbackMenuOpen = false
+                                                if (root.liveOffer)
+                                                    homeFeedStore.actOnOffer(root.liveOffer.id, "useful", root.liveOffer.instanceId || "")
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: parent.width
+                                        height: 52
+                                        radius: 8
+                                        color: dismissArea.pressed ? "#22302B" : "transparent"
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 16
+                                            text: i18n.proactiveDismiss
+                                            color: "#E2EBE6"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 22
+                                        }
+
+                                        MouseArea {
+                                            id: dismissArea
+                                            anchors.fill: parent
+                                            onClicked: {
+                                                root.feedbackMenuOpen = false
+                                                if (root.liveOffer)
+                                                    homeFeedStore.actOnOffer(root.liveOffer.id, "dismiss", root.liveOffer.instanceId || "")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Section 2b: Unconfigured Helper Setup Prompt (Figure 2) ──────
+            // Shown at the foot of screen 1 when the account has no helpers yet.
+            Column {
+                id: helperSetupSection
+                visible: root.showHelperSetup
+                width: parent.width
+                spacing: 0
+
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: "#2B2F2D"
+                }
+
+                Item {
+                    width: parent.width
+                    implicitHeight: helperSetupInner.implicitHeight + 50
+                    height: implicitHeight
+
+                    Column {
+                        id: helperSetupInner
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 16
+
+                        Row {
+                            spacing: 12
+
+                            Rectangle {
+                                width: 10
+                                height: 10
+                                radius: 5
+                                color: "#A2D9CD"
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            Text {
+                                text: i18n.helperMessageLabel
+                                color: "#A2D9CD"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 23
+                                font.weight: Font.Medium
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: Math.max(60, helperSetupText.implicitHeight)
+
+                            Text {
+                                id: helperSetupText
+                                anchors.left: parent.left
+                                anchors.right: helperSetupBtn.left
+                                anchors.rightMargin: 24
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: i18n.helperSetupCopy
+                                textFormat: Text.PlainText
+                                color: "#EEEFEC"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 34
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+
+                            Rectangle {
+                                id: helperSetupBtn
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: helperSetupBtnRow.implicitWidth + 42
+                                height: 60
+                                radius: 14
+                                color: helperSetupArea.pressed ? "#182924" : "transparent"
+                                border.width: 1
+                                border.color: "#3A504A"
+
+                                Row {
+                                    id: helperSetupBtnRow
+                                    anchors.centerIn: parent
+                                    spacing: 10
+
+                                    Text {
+                                        text: i18n.helperSetupCta
+                                        color: "#D5E6E0"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 24
+                                        font.weight: Font.Medium
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+
+                                    Text {
+                                        text: "›"
+                                        color: "#D5E6E0"
+                                        font.pixelSize: 28
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: helperSetupArea
+                                    anchors.fill: parent
+                                    anchors.margins: -8
+                                    onClicked: root.helperSetupModalOpen = true
                                 }
                             }
                         }
@@ -1394,6 +1673,7 @@ Item {
             }
 
             TapHandler {
+                enabled: !root.helperSetupModalOpen && !root.feedbackMenuOpen && homeFeedStore.activeChatId.length === 0
                 onTapped: function (point) { root.handleMascotTap(point.position) }
             }
 
@@ -1488,7 +1768,9 @@ Item {
     Item {
         id: rightEdgeRail
         z: 4
-        visible: root.homeUiOpacity > 0.001 && homeFeedStore.activeChatId.length === 0
+        visible: root.homeUiOpacity > 0.001
+                 && homeFeedStore.activeChatId.length === 0
+                 && !root.helperSetupModalOpen
         opacity: root.homeUiOpacity
         anchors.right: parent.right
         anchors.top: parent.top
@@ -1645,6 +1927,161 @@ Item {
                                 font.pixelSize: 25
                                 lineHeight: 1.5
                                 wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Helper setup confirmation modal (triggered by `去设置 ›`) ---------------
+    Rectangle {
+        id: helperSetupModalOverlay
+        z: 6
+        anchors.fill: parent
+        color: "#B8000000"
+        visible: root.helperSetupModalOpen
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.helperSetupModalOpen = false
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(root.width - 140, 740)
+            implicitHeight: helperModalCol.implicitHeight + 76
+            height: implicitHeight
+            radius: 28
+            color: "#121A18"
+            border.width: 1
+            border.color: "#30544C"
+
+            MouseArea {
+                anchors.fill: parent
+            }
+
+            Column {
+                id: helperModalCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 40
+                anchors.rightMargin: 40
+                anchors.topMargin: 36
+                spacing: 22
+
+                Row {
+                    spacing: 12
+
+                    Rectangle {
+                        width: 10
+                        height: 10
+                        radius: 5
+                        color: "#A2D9CD"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: i18n.helperMessageLabel
+                        color: "#A2D9CD"
+                        font.family: theme.fontFamily
+                        font.pixelSize: 22
+                        font.weight: Font.Medium
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    text: i18n.helperSetupModalTitle
+                    textFormat: Text.PlainText
+                    color: "#F3F4F2"
+                    font.family: theme.fontFamily
+                    font.pixelSize: 38
+                    font.weight: Font.DemiBold
+                }
+
+                Text {
+                    width: parent.width
+                    text: i18n.helperSetupModalBody
+                    textFormat: Text.PlainText
+                    color: "#A8B5B0"
+                    font.family: theme.fontFamily
+                    font.pixelSize: 25
+                    lineHeight: 1.48
+                    wrapMode: Text.WordWrap
+                }
+
+                Item {
+                    width: parent.width
+                    height: 64
+
+                    Row {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 16
+
+                        Rectangle {
+                            height: 60
+                            width: Math.max(128, helperModalCloseLabel.implicitWidth + 44)
+                            radius: 16
+                            color: helperModalCloseArea.pressed ? "#1C2623" : "transparent"
+                            border.width: 1
+                            border.color: "#374642"
+
+                            Text {
+                                id: helperModalCloseLabel
+                                anchors.centerIn: parent
+                                text: i18n.helperSetupModalClose
+                                color: "#C5D2CE"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 24
+                                font.weight: Font.Medium
+                            }
+
+                            MouseArea {
+                                id: helperModalCloseArea
+                                anchors.fill: parent
+                                onClicked: root.helperSetupModalOpen = false
+                            }
+                        }
+
+                        Rectangle {
+                            height: 60
+                            width: Math.max(216, helperModalVoiceRow.implicitWidth + 48)
+                            radius: 16
+                            color: helperModalVoiceArea.pressed ? "#1D4438" : "#14322A"
+                            border.width: 1
+                            border.color: "#356B5E"
+
+                            Row {
+                                id: helperModalVoiceRow
+                                anchors.centerIn: parent
+                                spacing: 10
+
+                                Text {
+                                    text: i18n.helperSetupModalVoiceCta
+                                    color: "#D6F2E9"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 24
+                                    font.weight: Font.Medium
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    text: "›"
+                                    color: "#D6F2E9"
+                                    font.pixelSize: 28
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            MouseArea {
+                                id: helperModalVoiceArea
+                                anchors.fill: parent
+                                onClicked: root.startQuickVoiceCall()
                             }
                         }
                     }

@@ -22,6 +22,8 @@ class HomeFeedStore : public QObject
     Q_PROPERTY(QVariantMap topReadyDraft READ topReadyDraft NOTIFY feedChanged)
     Q_PROPERTY(bool hasReadyDraft READ hasReadyDraft NOTIFY feedChanged)
     Q_PROPERTY(QVariantList helperNotices READ helperNotices NOTIFY feedChanged)
+    Q_PROPERTY(bool hasHelpers READ hasHelpers NOTIFY feedChanged)
+    Q_PROPERTY(bool helperPresenceKnown READ helperPresenceKnown NOTIFY feedChanged)
     Q_PROPERTY(bool desktopConnected READ desktopConnected NOTIFY feedChanged)
     Q_PROPERTY(bool offerActionPending READ offerActionPending NOTIFY offerActionChanged)
     Q_PROPERTY(QString offerActionError READ offerActionError NOTIFY offerActionChanged)
@@ -50,6 +52,8 @@ public:
     QVariantMap topReadyDraft() const { return m_topReadyDraft; }
     bool hasReadyDraft() const { return !m_topReadyDraft.isEmpty(); }
     QVariantList helperNotices() const { return m_helperNotices; }
+    bool hasHelpers() const { return m_hasHelpers; }
+    bool helperPresenceKnown() const { return m_helperPresenceKnown; }
     bool desktopConnected() const { return m_desktopConnected; }
 
     bool offerActionPending() const { return m_offerActionInFlight && m_offerActionEpoch == m_accountEpoch; }
@@ -105,6 +109,8 @@ private:
     QVariantList m_drafts;
     QVariantMap m_topReadyDraft;
     QVariantList m_helperNotices;
+    bool m_hasHelpers = false;
+    bool m_helperPresenceKnown = false;
     bool m_desktopConnected = false;
 
     bool m_offerActionInFlight = false;

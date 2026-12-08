@@ -448,11 +448,14 @@ void HomeFeedStore::handleAccountChanged(const QString &nextAccountId, bool clea
 
     if (clearFeedNow) {
         const bool hadFeed = !m_offer.isEmpty() || !m_drafts.isEmpty()
-            || !m_topReadyDraft.isEmpty() || !m_helperNotices.isEmpty();
+            || !m_topReadyDraft.isEmpty() || !m_helperNotices.isEmpty()
+            || m_hasHelpers || m_helperPresenceKnown;
         m_offer.clear();
         m_drafts.clear();
         m_topReadyDraft.clear();
         m_helperNotices.clear();
+        m_hasHelpers = false;
+        m_helperPresenceKnown = false;
         if (hadFeed)
             emit feedChanged();
         if (!m_noticeErrorId.isEmpty()) {
@@ -607,12 +610,27 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
         nextNotices.append(row);
     }
 
+    const bool signedOut = m_hasAccountId && m_accountId.isEmpty();
+    const QJsonValue hasHelpersVal = obj.value(QLatin1String("hasHelpers"));
+    bool nextHelperPresenceKnown = false;
+    bool nextHasHelpers = false;
+    if (!signedOut) {
+        if (hasHelpersVal.isBool()) {
+            nextHelperPresenceKnown = true;
+            nextHasHelpers = hasHelpersVal.toBool();
+        } else if (!nextNotices.isEmpty()) {
+            nextHelperPresenceKnown = true;
+            nextHasHelpers = true;
+        }
+    }
     const bool nextConnected = obj.value(QLatin1String("desktopConnected")).toBool(m_desktopConnected);
     const bool offerChanged = (nextOffer != m_offer);
     const bool changed = offerChanged
         || (nextDrafts != m_drafts)
         || (nextTopReady != m_topReadyDraft)
         || (nextNotices != m_helperNotices)
+        || (nextHasHelpers != m_hasHelpers)
+        || (nextHelperPresenceKnown != m_helperPresenceKnown)
         || (nextConnected != m_desktopConnected);
 
     if (offerChanged
@@ -628,6 +646,8 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
     m_drafts = std::move(nextDrafts);
     m_topReadyDraft = std::move(nextTopReady);
     m_helperNotices = std::move(nextNotices);
+    m_hasHelpers = nextHasHelpers;
+    m_helperPresenceKnown = nextHelperPresenceKnown;
     m_desktopConnected = nextConnected;
 
     if (changed)

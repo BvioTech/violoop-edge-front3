@@ -325,19 +325,22 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("promptMascotUrl",
                                              QUrl::fromLocalFile(promptMascotPath));
 
-    // Full-screen wall-phone call assets (base plate image + 3D detachable
-    // receiver glTF): proprietary design assets kept beside the executable.
+    // Full-screen wall-phone call assets (base plate image, home shortcut icon,
+    // and 3D detachable receiver glTF): proprietary design assets kept beside the executable.
     const QString callArtDir =
         QCoreApplication::applicationDirPath() + QStringLiteral("/assets/call/");
     const QString callWallBasePath = callArtDir + QStringLiteral("wall-visortech-base.png");
+    const QString callWallShortcutPath = callArtDir + QStringLiteral("wall-phone-shortcut.png");
     const QString callWallReceiverModelPath =
         callArtDir + QStringLiteral("wall-phone-receiver.glb");
-    for (const QString &path : {callWallBasePath, callWallReceiverModelPath}) {
+    for (const QString &path : {callWallBasePath, callWallShortcutPath, callWallReceiverModelPath}) {
         if (!QFile::exists(path))
             qWarning() << "main: call asset is missing:" << path;
     }
     engine.rootContext()->setContextProperty("callWallBaseUrl",
                                              QUrl::fromLocalFile(callWallBasePath));
+    engine.rootContext()->setContextProperty("callWallShortcutUrl",
+                                             QUrl::fromLocalFile(callWallShortcutPath));
     engine.rootContext()->setContextProperty("callWallReceiverModelUrl",
                                              QUrl::fromLocalFile(callWallReceiverModelPath));
 
