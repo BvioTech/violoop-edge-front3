@@ -22,6 +22,68 @@ QtObject {
     readonly property string homeReconnectNotice: zh ? "网络波动，正在重连…" : "Unstable network, reconnecting…"
     readonly property string homeTasksEntry: zh ? "任务进度" : "Task progress"
     readonly property string homeLedgerEntry: zh ? "台账" : "Ledger"
+    readonly property string homeViewLedger: zh ? "查看台账" : "View ledger"
+
+    // Proactive Home card (VioLoop-Box-UI proactive-home.js / proactive-card.js)
+    readonly property string proactiveLabel: zh ? "主动建议" : "Proactive"
+    readonly property string proactiveDoIt: zh ? "帮我做" : "Do it"
+    readonly property string proactiveStarting: zh ? "正在开始…" : "Starting…"
+    readonly property string proactiveViewTask: zh ? "查看任务" : "View task"
+    readonly property string proactiveViewResult: zh ? "查看结果" : "View result"
+    readonly property string proactiveRetry: zh ? "重试" : "Try again"
+    readonly property string proactiveFeedback: zh ? "反馈" : "Feedback"
+    readonly property string proactiveUseful: zh ? "与我相关" : "Relevant to me"
+    readonly property string proactiveDismiss: zh ? "与我无关" : "Not relevant to me"
+    readonly property string proactiveDraftReady: zh ? "草稿已备好" : "Draft ready"
+    readonly property string proactiveDraftLabel: zh ? "Vio 草稿" : "Vio draft"
+    readonly property string proactiveFileLabel: zh ? "附件" : "Attachment"
+    readonly property string proactiveInviteTitle: zh ? "把讨论整理成待办" : "Turn a discussion into next steps"
+    readonly property string proactiveInviteBody: zh
+        ? "告诉我刚才商量了什么，我帮你列出接下来要做的事和负责人。"
+        : "Tell me what you agreed on. I can list what happens next and who’s taking it on."
+    readonly property string proactiveInviteCta: zh ? "和 Vio 说" : "Talk to Vio"
+    readonly property string proactiveStartFailed: zh ? "这项任务暂时无法启动。" : "Couldn’t start this task."
+
+    function proactiveSendTo(name) {
+        return zh ? ("发给 " + name) : ("To " + name)
+    }
+
+    // Helper messages & recent chats (VioLoop-Box-UI helper-messages.js / home-feed.js)
+    readonly property string helperMessageLabel: zh ? "小帮手消息" : "Helper message"
+    readonly property string helperMarkRead: zh ? "知道了" : "Got it"
+    readonly property string helperMarkingRead: zh ? "正在标记…" : "Marking as read…"
+    readonly property string helperMarkReadFailed: zh
+        ? "这条消息未能标记为已读，请重试。"
+        : "Couldn’t mark this message as read. Try again."
+    readonly property string recentChatsTitle: zh ? "近期聊天" : "Recent chats"
+    readonly property string recentChatLabel: zh ? "近期聊天" : "Recent chat"
+    readonly property string recentChatUntitled: zh ? "未命名聊天" : "Untitled chat"
+    readonly property string recentChatsLoading: zh ? "正在加载聊天…" : "Loading chats…"
+    readonly property string recentChatsFailed: zh ? "近期聊天加载失败。" : "Couldn’t load recent chats."
+    readonly property string recentChatsEmpty: zh ? "暂无近期聊天。" : "No recent chats yet."
+    readonly property string chatLoading: zh ? "正在加载对话…" : "Loading conversation…"
+    readonly property string chatLoadFailed: zh ? "这条聊天加载失败。" : "Couldn’t load this chat."
+    readonly property string chatEmpty: zh ? "暂无可显示的消息。" : "No messages to show yet."
+    readonly property string chatRoleUser: zh ? "你" : "You"
+
+    function formatHomeTime(ms) {
+        if (!ms || ms <= 0)
+            return ""
+        const d = new Date(ms)
+        const now = new Date()
+        const hh = d.getHours() < 10 ? ("0" + d.getHours()) : ("" + d.getHours())
+        const mm = d.getMinutes() < 10 ? ("0" + d.getMinutes()) : ("" + d.getMinutes())
+        const sameDay = d.getFullYear() === now.getFullYear()
+                        && d.getMonth() === now.getMonth()
+                        && d.getDate() === now.getDate()
+        if (sameDay)
+            return homeToday + " " + hh + ":" + mm
+        if (zh)
+            return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hh + ":" + mm
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return months[d.getMonth()] + " " + d.getDate() + " " + hh + ":" + mm
+    }
 
     // Agent task card (HomePage) ----------------------------------------------
     readonly property string agentTaskDefaultTitle: zh ? "正在处理任务" : "Working on task"

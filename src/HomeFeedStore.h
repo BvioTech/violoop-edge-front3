@@ -1,0 +1,139 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+
+// Network-agnostic store backing the redesigned VioLoop-Box-UI HomePage:
+//   - Active proactive offer, TabTab notification drafts, and unread helper
+//     messages from `GET /home/feed` + SSE `home:feed`;
+//   - Offer actions (`POST /home/offer/action`: accept / useful / dismiss);
+//   - Helper notice acknowledgement (`POST /home/helper-notices/read`);
+//   - Recent chat sessions (`GET /session/list?limit=8&offset=0`) and on-demand
+//     transcript reader (`GET /chat/history?sessionId=...&limit=50`).
+class HomeFeedStore : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap offer READ offer NOTIFY feedChanged)
+    Q_PROPERTY(bool hasOffer READ hasOffer NOTIFY feedChanged)
+    Q_PROPERTY(QVariantList drafts READ drafts NOTIFY feedChanged)
+    Q_PROPERTY(QVariantMap topReadyDraft READ topReadyDraft NOTIFY feedChanged)
+    Q_PROPERTY(bool hasReadyDraft READ hasReadyDraft NOTIFY feedChanged)
+    Q_PROPERTY(QVariantList helperNotices READ helperNotices NOTIFY feedChanged)
+    Q_PROPERTY(bool desktopConnected READ desktopConnected NOTIFY feedChanged)
+    Q_PROPERTY(bool offerActionPending READ offerActionPending NOTIFY offerActionChanged)
+    Q_PROPERTY(QString offerActionError READ offerActionError NOTIFY offerActionChanged)
+    Q_PROPERTY(QString noticeBusyId READ noticeBusyId NOTIFY noticeActionChanged)
+    Q_PROPERTY(QString noticeErrorId READ noticeErrorId NOTIFY noticeActionChanged)
+    Q_PROPERTY(QVariantList recentChats READ recentChats NOTIFY chatsChanged)
+    Q_PROPERTY(bool chatsLoaded READ chatsLoaded NOTIFY chatsChanged)
+    Q_PROPERTY(QString chatsError READ chatsError NOTIFY chatsChanged)
+    Q_PROPERTY(QString activeChatId READ activeChatId NOTIFY activeChatChanged)
+    Q_PROPERTY(QVariantList activeChatMessages READ activeChatMessages NOTIFY activeChatChanged)
+    Q_PROPERTY(bool activeChatLoading READ activeChatLoading NOTIFY activeChatChanged)
+    Q_PROPERTY(QString activeChatError READ activeChatError NOTIFY activeChatChanged)
+
+public:
+    explicit HomeFeedStore(int fallbackPollMs = 30000, QObject *parent = nullptr);
+
+    static QString feedPath() { return QStringLiteral("/home/feed"); }
+    static QString offerActionPath() { return QStringLiteral("/home/offer/action"); }
+    static QString helperReadPath() { return QStringLiteral("/home/helper-notices/read"); }
+    static QString sessionListPath() { return QStringLiteral("/session/list?limit=40&offset=0"); }
+    static QString chatHistoryPathFor(const QString &sessionId);
+
+    QVariantMap offer() const { return m_offer; }
+    bool hasOffer() const { return !m_offer.isEmpty(); }
+    QVariantList drafts() const { return m_drafts; }
+    QVariantMap topReadyDraft() const { return m_topReadyDraft; }
+    bool hasReadyDraft() const { return !m_topReadyDraft.isEmpty(); }
+    QVariantList helperNotices() const { return m_helperNotices; }
+    bool desktopConnected() const { return m_desktopConnected; }
+
+    bool offerActionPending() const { return m_offerActionPending; }
+    QString offerActionError() const { return m_offerActionError; }
+    QString noticeBusyId() const { return m_noticeBusyId; }
+    QString noticeErrorId() const { return m_noticeErrorId; }
+
+    QVariantList recentChats() const { return m_recentChats; }
+    bool chatsLoaded() const { return m_chatsLoaded; }
+    QString chatsError() const { return m_chatsError; }
+
+    QString activeChatId() const { return m_activeChatId; }
+    QVariantList activeChatMessages() const { return m_activeChatMessages; }
+    bool activeChatLoading() const { return m_activeChatLoading; }
+    QString activeChatError() const { return m_activeChatError; }
+
+    Q_INVOKABLE void start();
+    Q_INVOKABLE void refreshAll();
+    Q_INVOKABLE void refreshChats();
+    Q_INVOKABLE void actOnOffer(const QString &id, const QString &action,
+                                const QString &instanceId = QString());
+    Q_INVOKABLE void markHelperNoticeRead(const QString &id);
+    Q_INVOKABLE void loadChatHistory(const QString &sessionId);
+    Q_INVOKABLE void clearActiveChat();
+
+public slots:
+    void eventsConnected();
+    void eventReceived(const QString &type, const QString &data);
+    void responseReceived(const QString &path, int statusCode, const QString &body);
+    void requestFailed(const QString &path, const QString &errorString);
+
+signals:
+    void feedChanged();
+    void offerActionChanged();
+    void noticeActionChanged();
+    void chatsChanged();
+    void activeChatChanged();
+    void getRequested(const QString &path);
+    void postRequested(const QString &path, const QString &bodyJson);
+
+private:
+    void applyFeedObject(const QJsonObject &obj);
+    void applySessionsObject(const QJsonObject &obj);
+    void applyChatHistoryObject(const QJsonObject &obj);
+    void requestFeed();
+    void requestSessions();
+    void dispatchChatHistory();
+    static qint64 parseTimestampMs(const QJsonValue &val);
+    static QString stripThinkingTags(const QString &text);
+
+    QVariantMap m_offer;
+    QVariantList m_drafts;
+    QVariantMap m_topReadyDraft;
+    QVariantList m_helperNotices;
+    bool m_desktopConnected = false;
+
+    bool m_offerActionPending = false;
+    QString m_offerActionId;
+    QString m_offerActionInstanceId;
+    QString m_offerActionName;
+    QString m_offerActionError;
+
+    QString m_noticeBusyId;
+    QString m_noticeErrorId;
+
+    QVariantList m_recentChats;
+    bool m_chatsLoaded = false;
+    QString m_chatsError;
+
+    QString m_activeChatId;
+    QString m_activeChatPath;
+    QVariantList m_activeChatMessages;
+    bool m_activeChatLoading = false;
+    QString m_activeChatError;
+    bool m_chatHistoryInFlight = false;
+    QString m_chatHistoryInFlightPath;
+    bool m_chatHistoryQueued = false;
+
+    bool m_started = false;
+    bool m_feedInFlight = false;
+    quint64 m_feedVersion = 0;
+    quint64 m_feedRequestVersion = 0;
+    bool m_sessionsInFlight = false;
+    bool m_sessionsQueued = false;
+    QTimer m_fallbackTimer;
+    QTimer m_chatDebounceTimer;
+};

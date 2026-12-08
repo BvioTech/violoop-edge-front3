@@ -11,6 +11,7 @@ qt_add_executable(violoop_edge_kiosk_qt
     src/ActionCatalog.cpp src/ActionCatalog.h
     src/ClipPlayer.cpp src/ClipPlayer.h
     src/CommitmentStore.cpp src/CommitmentStore.h
+    src/HomeFeedStore.cpp src/HomeFeedStore.h
     src/HomeStore.cpp src/HomeStore.h
     src/JournalLog.cpp src/JournalLog.h
     src/LocaleStore.cpp src/LocaleStore.h
@@ -58,6 +59,7 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/DatePill.qml
         qml/TaskCard.qml
         qml/AgentTaskCard.qml
+        qml/SignalGlyph.qml
         qml/TaskMeter.qml
         qml/TaskStagePage.qml
         qml/CommitmentPage.qml
@@ -232,3 +234,10 @@ qt_add_executable(test_commitment_store
 )
 target_link_libraries(test_commitment_store PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME commitment_store COMMAND test_commitment_store)
+
+qt_add_executable(test_home_feed_store
+    tests/test_home_feed_store.cpp
+    src/HomeFeedStore.cpp src/HomeFeedStore.h
+)
+target_link_libraries(test_home_feed_store PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME home_feed_store COMMAND test_home_feed_store)

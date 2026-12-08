@@ -15,6 +15,44 @@ Rectangle {
     Component.onCompleted: commitmentStore.startList()
     Component.onDestruction: commitmentStore.stopList()
 
+    // Merge real-time PC TabTab drafts (via homeFeedStore) with persisted
+    // `/todo/list` commitments (via commitmentStore), deduplicated by id and
+    // ordered newest-first.
+    readonly property var combinedItems: {
+        const out = []
+        const seen = {}
+        const drafts = homeFeedStore.drafts || []
+        for (let i = 0; i < drafts.length; ++i) {
+            const d = drafts[i]
+            const key = "draft:" + (d.id || i)
+            if (seen[key])
+                continue
+            seen[key] = true
+            out.push({
+                id: key,
+                fromWho: d.label || d.app || "",
+                ask: d.message || d.taskTitle || d.fileName || "",
+                kind: d.fileName && d.fileName.length > 0 ? "file" : "reply",
+                status: d.state || "ready",
+                sourceApp: d.app || "",
+                draftRef: d.fileName && d.fileName.length > 0 ? d.fileName : (d.draft || ""),
+                keywords: "",
+                askedAtMs: d.stampMs || 0
+            })
+        }
+        const persisted = commitmentStore.items || []
+        for (let i = 0; i < persisted.length; ++i) {
+            const item = persisted[i]
+            const key = item.id || ("row:" + i)
+            if (seen[key])
+                continue
+            seen[key] = true
+            out.push(item)
+        }
+        out.sort(function (a, b) { return (b.askedAtMs || 0) - (a.askedAtMs || 0) })
+        return out
+    }
+
     function statusAccent(status) {
         switch (status) {
         case "drafted":
@@ -182,7 +220,7 @@ Rectangle {
 
             // Loading / Error / Empty states (never show "empty" on a failed initial load)
             Text {
-                visible: !commitmentStore.loaded || commitmentStore.items.length === 0
+                visible: root.combinedItems.length === 0
                 anchors.centerIn: parent
                 text: !commitmentStore.loaded
                     ? i18n.ledgerLoading
@@ -199,10 +237,10 @@ Rectangle {
                 y: 24
                 width: parent.width
                 spacing: 24
-                visible: commitmentStore.items.length > 0
+                visible: root.combinedItems.length > 0
 
                 Repeater {
-                    model: commitmentStore.items
+                    model: root.combinedItems
                     delegate: Item {
                         id: entryRow
                         width: ledgerList.width
@@ -210,7 +248,7 @@ Rectangle {
                         height: implicitHeight
 
                         readonly property var item: modelData
-                        readonly property bool isLast: index === commitmentStore.items.length - 1
+                        readonly property bool isLast: index === root.combinedItems.length - 1
                         readonly property color accent: root.statusAccent(item.status)
                         readonly property color chipBg: root.statusChipBg(item.status)
                         readonly property string resultText: (item.draftRef && item.draftRef.length > 0)

@@ -1,55 +1,29 @@
 import QtQuick
-import QtQuick.Effects
 import EdgeFrontQt.Core
 
-// The home page, laid out like edge-front2's `lib/pages/home/home_page.dart`:
-// a large 13:40 clock, the artwork carousel, and the suggestion / scheduled
-// task cards underneath, over a scrollable feed. The 3D mascot takes the
-// place of front2's 220 x 220 robot picture in the top-right corner; tapping
-// it expands smoothly into full-screen mode with the seven touch zones and
-// wall-phone call interaction, while the five-taps-within-1.5s hidden entry
-// into the developer menu lives on AppHeader's DevicePill.
-//
-// Not here yet, deliberately (their destination pages do not exist in this
-// app): the horizontal swipe into plan/calendar, the vertical swipes into
-// commitment/away, and the "start a new conversation" voice CTA. The carousel
-// and the cards are real; the feeds are `/agenda/list` and `/suggestion/list`
-// through src/HomeStore.h, which also carries the 12h/24h clock preference
-// from `/settings/display`.
-//
-// The model, its lights and its camera are MascotScene.qml; which clip plays
-// is decided by `mascot` (src/MascotDirector.h). AppShell.qml keeps this page
-// alive for the life of the app and only hides it under other pages, so
-// coming back does not load the model again.
+// Redesigned HomePage faithfully matching the VioLoop-Box-UI 2026-12-07 design
+// (`proactive-card.css`, `proactive-home.js`, `home-feed.css`, `helper-messages.js`):
+//  - Topbar clock + status glyphs live in AppHeader (`showClock: true`);
+//  - First-screen Hero: proactive suggestion / reply draft / active task /
+//    standing invitation on the left + live 3D MascotScene on the right
+//    (tapping Vio zooms smoothly into full-screen mode with 3D wall-phone call);
+//  - Bottom feed (peeking at the foot of screen 1, scrollable): unread Helper
+//    Messages (`小帮手消息`) + Recent Chats (`近期聊天`) with inline reader;
+//  - Right-edge Task Stage handle & swipe-left shortcut -> TaskStagePage.qml.
 Item {
     id: root
 
-    // Reserved top band for AppShell's shared AppHeader while in normal home
-    // mode. When `mascotFullscreen` is true, the mascot smoothly expands
-    // across the entire 1240 x 1080 root (including this band) without
-    // reloading the 3D model or interrupting the active animation clip.
-    property real topInset: 0
+    property real topInset: 104
     property bool mascotFullscreen: initialMascotFullscreen
-    // Unattended screenshot preview flag (EDGE_KIOSK_WALL_CALL=1); cleared on
-    // user tap so interactive clicks always drive real VoiceCallStore calls.
     property bool wallCallPreview: initialMascotFullscreen && initialWallCallActive
-    // Brief notice flag shown under the wall phone when the user hangs up
-    // while an Agent task is still running in the background (text is resolved
-    // reactively via i18n.homeHangupNotice so live locale switches update it).
     property bool hangupNoticeActive: false
-    // Continuous 0 (home slot) -> 1 (full-screen) transition driver.
+    property bool feedbackMenuOpen: false
+    property string expandedNoticeId: ""
+    property string activeChatTitle: ""
+
     property real fullscreenProgress: initialMascotFullscreen ? 1.0 : 0.0
-    // True throughout the opening/closing flight so the View3D keeps a fixed
-    // 1240 x 1080 backing FBO and animates via a pure GPU 2D transform
-    // instead of reallocating the MSAA render target every frame.
     readonly property bool fullscreenLayerActive: root.mascotFullscreen || root.fullscreenProgress > 0.001
-    // Coordinated opacity & reveal ramps:
-    //  - Home feed & AppHeader recede swiftly during the first 55% of travel.
-    //  - Back arrow fades in during the last 55%.
-    //  - Wall phone (2D dock + GPU cord + 3D handset) slides in as one opaque
-    //    unit from off-screen right during the last 45% (0.55 -> 1.0) so the
-    //    3D glTF Opaque material never pops/flashes between alpha passes.
-    //  - 3D floor glow blooms softly after the mascot clears the top-right corner.
+
     readonly property real homeUiOpacity: Math.max(0.0, Math.min(1.0, 1.0 - root.fullscreenProgress / 0.55))
     readonly property real fullscreenBackdropOpacity: Math.max(0.0, Math.min(1.0, root.fullscreenProgress / 0.65))
     readonly property real fullscreenControlsOpacity: Math.max(0.0, Math.min(1.0, (root.fullscreenProgress - 0.45) / 0.55))
@@ -58,19 +32,20 @@ Item {
     readonly property bool wallPhoneVisible: root.fullscreenLayerActive && root.wallPhoneSlideProgress > 0.001
     readonly property real fullscreenFloorOpacity: Math.max(0.0, Math.min(1.0, (root.fullscreenProgress - 0.35) / 0.65))
 
-    readonly property int mascotSlotSize: 220
-    readonly property int mascotSlotTopMargin: 12
-    readonly property int mascotSlotRightMargin: 24
+    // Hero mascot slot geometry: large, balanced companion on the right side of
+    // the proactive hero card (matches VioLoop-Box-UI screenshot proportions).
+    readonly property int homeGutter: 56
+    readonly property int mascotSlotSize: 380
+    readonly property real heroContentHeight: Math.max(580, (root.height - root.topInset) - (root.activeHelperNotice !== null ? 228 : 140))
+    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize + 24
+    readonly property real mascotSlotRestY: root.topInset + 72 + Math.max(0, (root.heroContentHeight - 72 - root.mascotSlotSize) * 0.5)
 
-    // Hero transform anchors matching Vio's exact visual size & body centre
-    // in the 220 x 220 home slot (camera 4.00 / 0.92 / -3 deg) to its render
-    // inside the 1240 x 1080 full-screen View3D (camera 5.10 / 1.10 / -5.7 deg)
-    // so frame 0 of the zoom has zero size or position jump.
+    // Smooth GPU 2D hero transform from the resting home slot to full screen.
     readonly property real heroStartScale: root.height > 0
                                            ? (root.mascotSlotSize / root.height) * (5.10 / 4.00)
-                                           : 0.26
-    readonly property real heroSlotCenterX: root.width - root.mascotSlotRightMargin - root.mascotSlotSize * 0.5
-    readonly property real heroSlotCenterY: root.topInset + root.mascotSlotTopMargin + root.mascotSlotSize * 0.5 - 7.8
+                                           : 0.45
+    readonly property real heroSlotCenterX: root.mascotSlotRestX + root.mascotSlotSize * 0.5
+    readonly property real heroSlotCenterY: (root.mascotSlotRestY - feed.contentY) + root.mascotSlotSize * 0.5 - 12.0
     readonly property real heroFsCenterX: root.width * 0.5
     readonly property real heroFsCenterY: root.height * 0.5 - root.height * (69.8 / 1080.0)
     readonly property real heroStartTx: root.heroSlotCenterX - root.heroFsCenterX * root.heroStartScale
@@ -78,6 +53,217 @@ Item {
     readonly property real heroScale: root.heroStartScale + (1.0 - root.heroStartScale) * root.fullscreenProgress
     readonly property real heroTx: root.heroStartTx * (1.0 - root.fullscreenProgress)
     readonly property real heroTy: root.heroStartTy * (1.0 - root.fullscreenProgress)
+
+    // Hero priority model (aligned with VioLoop-Box-UI proactive-home.js):
+    //   1. Active PC workflow offer (`offer`)
+    //   2. Freshest ready TabTab reply/file draft (`reply`)
+    //   3. Live running Agent task (`task`)
+    //   4. Standing invitation (`invitation`) — always available to start voice call
+    readonly property var liveOffer: homeFeedStore.hasOffer ? homeFeedStore.offer : null
+    readonly property var liveReply: homeFeedStore.hasReadyDraft ? homeFeedStore.topReadyDraft : null
+    readonly property var primaryTask: (taskSessionStore.sessions && taskSessionStore.sessions.length > 0)
+                                       ? taskSessionStore.sessions[0] : null
+
+    readonly property string heroMode: {
+        if (root.liveOffer !== null)
+            return "offer"
+        if (root.liveReply !== null)
+            return "reply"
+        if (root.primaryTask !== null)
+            return "task"
+        return "invitation"
+    }
+
+    readonly property bool chatReaderOpen: homeFeedStore.activeChatId.length > 0
+    readonly property string offerStatus: root.liveOffer ? (root.liveOffer.status || "offer") : ""
+    readonly property bool offerAcceptBlocked: homeFeedStore.offerActionPending || root.offerStatus === "pending"
+    readonly property bool offerAwaitingChoice: root.heroMode === "offer"
+        && !root.offerAcceptBlocked
+        && (root.offerStatus === "offer" || root.offerStatus === "error")
+
+    readonly property color heroAccent: {
+        if (root.heroMode === "offer") {
+            if (homeFeedStore.offerActionPending || root.offerStatus === "pending")
+                return theme.colors.stageWorking
+            if (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
+                return theme.colors.stageError
+            if (root.offerStatus === "submitted")
+                return theme.colors.stageReady
+            return "#81D8D7"
+        }
+        if (root.heroMode === "task") {
+            const st = root.primaryTask ? (root.primaryTask.status || "running") : "running"
+            if (st === "done")
+                return theme.colors.stageReady
+            if (st === "error")
+                return theme.colors.stageError
+            return theme.colors.stageWorking
+        }
+        return "#9AE2C4"
+    }
+
+    readonly property string heroHeaderLabel: {
+        if (root.heroMode === "offer") {
+            if (homeFeedStore.offerActionPending || root.offerStatus === "pending")
+                return i18n.proactiveStarting
+            if (root.offerStatus === "submitted")
+                return i18n.stageStatusRunning
+            if (root.offerStatus === "error")
+                return i18n.stageStatusError
+            return i18n.proactiveLabel
+        }
+        if (root.heroMode === "reply") {
+            const label = root.liveReply.label || ""
+            if (label.length > 0)
+                return i18n.proactiveSendTo(label)
+            return root.sourceName(root.liveReply.app)
+        }
+        if (root.heroMode === "task") {
+            const st = root.primaryTask.status || (root.primaryTask.isBusy ? "running" : "done")
+            if (st === "done")
+                return i18n.stageStatusDone
+            if (st === "error")
+                return i18n.stageStatusError
+            return i18n.stageStatusRunning
+        }
+        return i18n.proactiveLabel
+    }
+
+    readonly property string heroHeaderChannel: {
+        if (root.heroMode === "reply") {
+            const src = root.sourceName(root.liveReply.app)
+            return src.length > 0 ? ("· " + src + " · " + i18n.proactiveDraftReady) : ("· " + i18n.proactiveDraftReady)
+        }
+        if (root.heroMode === "offer" && root.liveOffer.recipient && root.liveOffer.recipient.length > 0)
+            return "· " + i18n.proactiveSendTo(root.liveOffer.recipient)
+        return ""
+    }
+
+    readonly property string heroTitle: {
+        if (root.heroMode === "offer")
+            return root.liveOffer.title || ""
+        if (root.heroMode === "reply")
+            return root.liveReply.taskTitle || root.liveReply.message || root.liveReply.fileName || i18n.proactiveDraftReady
+        if (root.heroMode === "task")
+            return (root.primaryTask.title && root.primaryTask.title.length > 0)
+                ? root.primaryTask.title : i18n.agentTaskDefaultTitle
+        return i18n.proactiveInviteTitle
+    }
+
+    readonly property string heroBody: {
+        if (root.heroMode === "offer") {
+            if (homeFeedStore.offerActionError.length > 0)
+                return homeFeedStore.offerActionError
+            if (root.offerStatus === "error")
+                return root.liveOffer.statusDetail || i18n.proactiveStartFailed
+            return root.liveOffer.body || root.liveOffer.rationale || ""
+        }
+        if (root.heroMode === "task") {
+            const t = root.primaryTask
+            if (t.currentStepTitle && t.currentStepTitle.length > 0) {
+                if (t.totalSteps > 0) {
+                    const idx = t.currentStepNumber > 0
+                        ? t.currentStepNumber
+                        : Math.min(t.totalSteps, (t.completedSteps || 0) + 1)
+                    return i18n.agentTaskStepLine(idx, t.totalSteps, t.currentStepTitle)
+                }
+                return t.currentStepTitle
+            }
+            if (t.currentStepDetail && t.currentStepDetail.length > 0)
+                return t.currentStepDetail
+            return t.isBusy ? i18n.agentTaskRunningFallback : i18n.agentTaskDoneSummary
+        }
+        if (root.heroMode === "invitation")
+            return i18n.proactiveInviteBody
+        return ""
+    }
+
+    readonly property string primaryButtonLabel: {
+        if (root.heroMode === "offer") {
+            if (homeFeedStore.offerActionPending || root.offerStatus === "pending")
+                return i18n.proactiveStarting
+            if (root.offerStatus === "submitted")
+                return i18n.proactiveViewTask
+            if (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
+                return i18n.proactiveRetry
+            return i18n.proactiveDoIt
+        }
+        if (root.heroMode === "reply")
+            return i18n.homeViewLedger
+        if (root.heroMode === "task")
+            return root.primaryTask.isBusy ? i18n.proactiveViewTask : i18n.proactiveViewResult
+        return i18n.proactiveInviteCta
+    }
+
+    readonly property bool ledgerAvailable: commitmentStore.enabled
+        || (homeFeedStore.drafts && homeFeedStore.drafts.length > 0)
+        || homeFeedStore.desktopConnected
+
+    // Keep currently expanded helper notice pinned while the user reads it
+    // (matches VioLoop-Box-UI helper-messages.js:57).
+    readonly property var activeHelperNotice: {
+        const list = homeFeedStore.helperNotices || []
+        if (list.length === 0)
+            return null
+        if (root.expandedNoticeId.length > 0) {
+            for (let i = 0; i < list.length; ++i) {
+                if (list[i].id === root.expandedNoticeId)
+                    return list[i]
+            }
+        }
+        return list[0]
+    }
+
+    function sourceName(app) {
+        const lower = (app || "").toLowerCase()
+        if (lower === "lark" || lower === "feishu")
+            return i18n.ledgerSourceFeishu
+        if (lower === "wechat")
+            return i18n.ledgerSourceWeChat
+        if (lower === "email" || lower === "mail")
+            return i18n.ledgerSourceEmail
+        return app || ""
+    }
+
+    function triggerPrimaryAction() {
+        root.feedbackMenuOpen = false
+        if (root.heroMode === "offer") {
+            if (root.offerAcceptBlocked)
+                return
+            if (root.offerStatus === "submitted") {
+                const sid = root.liveOffer.sessionId || ""
+                const tasks = taskSessionStore.sessions || []
+                let inStage = false
+                for (let i = 0; i < tasks.length; ++i) {
+                    if ((tasks[i].sessionId || "") === sid && sid.length > 0) {
+                        inStage = true
+                        break
+                    }
+                }
+                if (inStage || sid.length === 0) {
+                    root.openTaskStage(sid)
+                } else {
+                    root.activeChatTitle = root.liveOffer.title || i18n.recentChatUntitled
+                    homeFeedStore.loadChatHistory(sid)
+                }
+                return
+            }
+            homeFeedStore.actOnOffer(root.liveOffer.id, "accept", root.liveOffer.instanceId || "")
+            return
+        }
+        if (root.heroMode === "reply") {
+            root.openCommitmentLedger()
+            return
+        }
+        if (root.heroMode === "task") {
+            root.openTaskStage(root.primaryTask.sessionId || "")
+            return
+        }
+        // Standing invitation: enter 3D mascot fullscreen and start voice call.
+        root.enterMascotFullscreen()
+        if (!voiceCall.active)
+            voiceCall.startCall()
+    }
 
     NumberAnimation {
         id: fullscreenTransition
@@ -88,6 +274,7 @@ Item {
     }
 
     onMascotFullscreenChanged: {
+        root.feedbackMenuOpen = false
         fullscreenTransition.stop()
         if (!root.visible) {
             root.fullscreenProgress = root.mascotFullscreen ? 1.0 : 0.0
@@ -97,83 +284,7 @@ Item {
         fullscreenTransition.start()
     }
 
-    // Clock --------------------------------------------------------------
-    // Ticked once a second rather than bound to a Qt time source: the
-    // display is a wall clock, and this is the same 1 s timer front2 uses.
-    property var now: new Date()
-    readonly property bool twelveHour: homeStore.timeFormat === "12h"
-    readonly property string clockText: {
-        const h = root.twelveHour ? (root.now.getHours() % 12 || 12) : root.now.getHours()
-        return (root.twelveHour ? h : root.pad2(h)) + ":" + root.pad2(root.now.getMinutes())
-    }
-    readonly property string secondsText: root.pad2(root.now.getSeconds())
-    readonly property string periodText: root.now.getHours() < 12 ? "AM" : "PM"
-
-    function pad2(value) {
-        return value < 10 ? "0" + value : "" + value
-    }
-
-    Timer {
-        interval: 1000
-        repeat: true
-        running: true
-        triggeredOnStart: true
-        onTriggered: root.now = new Date()
-    }
-
-    // Card feeds ---------------------------------------------------------
-    // Same projection as front2's HomeStore: an executed one-shot is done
-    // and drops off the home; upcoming enabled tasks sort soonest-first;
-    // when nothing is upcoming the full list stands in so the home is not
-    // blank. The suggestion list is newest-first, so the first row is the
-    // one card.
-    readonly property var latestSuggestion: homeStore.suggestions.length > 0
-                                            ? homeStore.suggestions[0] : null
-
-    readonly property var nextTasks: {
-        const all = homeStore.tasks || []
-        const visible = []
-        for (let i = 0; i < all.length; ++i) {
-            const task = all[i]
-            if (task.scheduleType === "once" && task.lastRunMs > 0)
-                continue
-            visible.push(task)
-        }
-        const upcoming = []
-        for (let i = 0; i < visible.length; ++i) {
-            const task = visible[i]
-            if (task.enabled && task.fireTimeMs > 0)
-                upcoming.push(task)
-        }
-        upcoming.sort(function (a, b) { return a.fireTimeMs - b.fireTimeMs })
-        return upcoming.length > 0 ? upcoming : visible
-    }
-
-    // front2's `_fireText`: Today/Tomorrow + HH:MM, else "Mon D HH:MM" / "M月D日 HH:MM".
-    function fireText(ms, isZh) {
-        if (!ms)
-            return i18n.homeNoUpcomingRun
-        const when = new Date(ms)
-        const nowDate = new Date()
-        const today = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate())
-        const day = new Date(when.getFullYear(), when.getMonth(), when.getDate())
-        const clock = root.pad2(when.getHours()) + ":" + root.pad2(when.getMinutes())
-        const days = Math.round((day - today) / 86400000)
-        if (days === 0)
-            return i18n.homeToday + " " + clock
-        if (days === 1)
-            return i18n.homeTomorrow + " " + clock
-        if (isZh)
-            return (when.getMonth() + 1) + "月" + when.getDate() + "日 " + clock
-        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-        return months[when.getMonth()] + " " + when.getDate() + " " + clock
-    }
-
-    // Mascot director ----------------------------------------------------
-    // The director times the clips itself, so it has to know when there is
-    // something on screen to time: the model is loaded and this page is the
-    // one showing.
+    // Mascot director ---------------------------------------------------------
     readonly property bool onStage: visible && scene.loadState === "ready"
     property bool welcomed: false
 
@@ -190,8 +301,11 @@ Item {
                 welcomed = false
         }
     }
+
     onVisibleChanged: {
         if (!visible) {
+            root.feedbackMenuOpen = false
+            homeFeedStore.clearActiveChat()
             if (root.mascotFullscreen)
                 root.exitMascotFullscreen()
             fullscreenTransition.stop()
@@ -208,27 +322,22 @@ Item {
     }
     Connections {
         target: scene.clips
-        // A model that finishes loading while this page is hidden starts
-        // its first clip all the same (ClipPlayer::attach).
         function onClipNamesChanged() {
             if (!root.visible)
                 scene.clips.stop()
         }
     }
+    Connections {
+        target: homeFeedStore
+        function onFeedChanged() {
+            root.feedbackMenuOpen = false
+            if (root.expandedNoticeId.length > 0 && root.activeHelperNotice === null)
+                root.expandedNoticeId = ""
+        }
+    }
 
-    // Wall-phone call choreography bound to the real full-duplex realtime
-    // voice session (`voiceCall`):
-    //  - Picking up the handset starts `/audio/realtime/start` and lifts the
-    //    3D receiver; live `realtime:state` events then drive Vio's real
-    //    conversation clips via MascotInputs (`Mascot.Conversation` outranks
-    //    `Mascot.LocalCall`, which remains as fallback for preview/offline).
-    //  - Hanging up — or exiting fullscreen — stops `/audio/realtime/stop` and
-    //    docks the 3D receiver.
     WallPhoneMotion {
         id: wallMotion
-        // Stay active until the wall phone has slid completely off-screen right
-        // on exit so the handset & cord glide smoothly out instead of snapping
-        // back to the dock while still visible.
         active: root.visible && (root.mascotFullscreen || root.wallPhoneVisible)
         callActive: voiceCall.active || root.wallCallPreview
         voicePhase: voiceCall.phase
@@ -247,58 +356,7 @@ Item {
         }
     }
 
-    // In-place ListModel synchronized by sessionId so AgentTaskCard delegates
-    // survive step/progress updates without restarting pulse or bar animations.
-    ListModel {
-        id: agentTaskModel
-    }
-
-    function syncAgentTaskModel() {
-        const list = taskSessionStore.sessions || []
-        const wantedIds = {}
-        for (let i = 0; i < list.length; ++i)
-            wantedIds[list[i].sessionId] = true
-        for (let i = agentTaskModel.count - 1; i >= 0; --i) {
-            if (!wantedIds[agentTaskModel.get(i).sessionId])
-                agentTaskModel.remove(i)
-        }
-        for (let i = 0; i < list.length; ++i) {
-            const item = list[i]
-            const row = {
-                sessionId: item.sessionId || "",
-                title: item.title || "",
-                totalSteps: item.totalSteps || 0,
-                completedSteps: item.completedSteps || 0,
-                progress: item.progress || 0.0,
-                currentStepNumber: item.currentStepNumber || 0,
-                currentStepTitle: item.currentStepTitle || "",
-                currentStepDetail: item.currentStepDetail || "",
-                isBusy: item.isBusy !== false
-            }
-            let existing = -1
-            for (let j = 0; j < agentTaskModel.count; ++j) {
-                if (agentTaskModel.get(j).sessionId === row.sessionId) {
-                    existing = j
-                    break
-                }
-            }
-            if (existing >= 0) {
-                if (existing !== i)
-                    agentTaskModel.move(existing, i, 1)
-                agentTaskModel.set(i, row)
-            } else {
-                agentTaskModel.insert(i, row)
-            }
-        }
-    }
-
-    Connections {
-        target: taskSessionStore
-        function onSessionsChanged() { root.syncAgentTaskModel() }
-    }
-
     Component.onCompleted: {
-        root.syncAgentTaskModel()
         if (root.mascotFullscreen && (voiceCall.active || root.wallCallPreview))
             wallMotion.snapToConnected()
     }
@@ -315,11 +373,13 @@ Item {
     }
 
     function openTaskStage(sessionId) {
+        root.feedbackMenuOpen = false
         taskSessionStore.selectedSessionId = sessionId || ""
         nav.push("TaskStagePage.qml")
     }
 
     function openCommitmentLedger() {
+        root.feedbackMenuOpen = false
         nav.push("CommitmentPage.qml")
     }
 
@@ -329,8 +389,6 @@ Item {
         hangupNoticeTimer.stop()
         mascot.clear(Mascot.LocalCall)
         voiceCall.stopCall()
-        if (agentTaskModel.count > 0)
-            feed.contentY = 0
         root.mascotFullscreen = false
     }
 
@@ -369,15 +427,10 @@ Item {
         }
         if (root.fullscreenProgress < 0.85)
             return
-
-        // Belt-and-suspenders guard in case a stray tap lands inside the
-        // back button or wall-phone hit area (whose MouseAreas sit above
-        // mascotSlot).
         if (root.pointInsideItem(position, fullscreenBackButton)
                 || root.pointInsideItem(position, wallDockHitArea)) {
             return
         }
-
         if (mascotSlot.width <= 0 || mascotSlot.height <= 0)
             return
 
@@ -392,7 +445,13 @@ Item {
                        : y >= 0.68 ? Mascot.TouchLowerMiddle : Mascot.TouchMiddle)
     }
 
-    // Feed ---------------------------------------------------------------
+    // Pure black home canvas matching VioLoop-Box-UI (`--screen: #000`)
+    Rectangle {
+        anchors.fill: parent
+        color: theme.colors.stageSurface
+    }
+
+    // Scrollable home feed below AppHeader ------------------------------------
     Flickable {
         id: feed
         anchors.left: parent.left
@@ -402,13 +461,11 @@ Item {
         anchors.bottom: parent.bottom
         opacity: root.homeUiOpacity
         visible: root.homeUiOpacity > 0.001
-        enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05
+        enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05 && homeFeedStore.activeChatId.length === 0
         clip: true
         contentWidth: width
-        contentHeight: content.implicitHeight + theme.spacing.xxl
+        contentHeight: Math.max(height, feedColumn.implicitHeight + 48)
         boundsBehavior: Flickable.StopAtBounds
-        // Scale first around (0.5w, 0.35h), then translate downward in parent
-        // coordinates (Qt Quick applies `transform` entries in list order).
         transform: [
             Scale {
                 origin.x: feed.width * 0.5
@@ -422,281 +479,759 @@ Item {
         ]
 
         Column {
-            id: content
-            x: theme.spacing.screenHorizontal
-            y: theme.spacing.screenTop
-            width: feed.width - theme.spacing.screenHorizontal * 2
+            id: feedColumn
+            x: root.homeGutter
+            width: feed.width - root.homeGutter * 2
             spacing: 0
 
-            // Clock: the 160 px digits, the 80 px seconds sitting on their
-            // baseline, and - in 12h mode - the AM/PM marker floating above
-            // the seconds (front2's `_Clock`).
+            // ── Section 1: Proactive Hero Card (`.proactive-card`) ───────────
             Item {
+                id: proactiveHero
                 width: parent.width
-                // The design's clock row is exactly the displayLarge font
-                // size high (front2's TextStyle height: 1). Text's own
-                // implicitHeight keeps Noto's ~1.46 em line box, which
-                // would push the carousel ~70 px down; the text block is
-                // anchored to the bottom of this fixed row instead.
-                height: theme.type.displayLarge.pixelSize
+                height: Math.max(root.heroContentHeight, heroLeftCol.implicitHeight + 132)
 
-                Text {
-                    id: clock
+                // Top header strip: [SignalGlyph + label] ......... [台账 >]
+                Item {
+                    id: heroTopBar
                     anchors.left: parent.left
-                    anchors.bottom: parent.bottom
-                    text: root.clockText
-                    color: theme.colors.text
-                    font: theme.type.displayLarge
-                    // front2's displayLarge has height: 1, i.e. a line box
-                    // the size of the font. Qt's proportional lineHeight
-                    // multiplies the font's natural line height instead, so
-                    // pin it to the pixel size explicitly - otherwise the
-                    // feed sits ~74 px lower than the design.
-                    lineHeightMode: Text.FixedHeight
-                    lineHeight: font.pixelSize
-                }
-                Text {
-                    id: seconds
-                    anchors.left: clock.right
-                    anchors.leftMargin: 12
-                    anchors.baseline: clock.baseline
-                    text: root.secondsText
-                    color: theme.colors.text
-                    font: theme.type.clockSeconds
-                    lineHeightMode: Text.FixedHeight
-                    lineHeight: font.pixelSize
-                }
-                Text {
-                    visible: root.twelveHour
-                    x: seconds.x
-                    y: seconds.y - theme.type.clockPeriod.pixelSize * 0.55
-                    text: root.periodText
-                    color: theme.colors.text
-                    font: theme.type.clockPeriod
-                }
-            }
-
-            Item { width: 1; height: 22 }
-
-            // Quick navigation pills styled after VioLoop-Box-UI: Task Stage
-            // (always reachable) and Proactive Ledger (gated by /todo/status).
-            Row {
-                id: quickNavRow
-                spacing: 16
-
-                Rectangle {
-                    height: 48
-                    width: tasksEntryRow.implicitWidth + 32
-                    radius: 24
-                    color: theme.colors.stagePanel
-                    border.width: 1
-                    border.color: taskSessionStore.busy ? theme.colors.stageWorking : theme.colors.stageRule
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.topMargin: 28
+                    height: 44
 
                     Row {
-                        id: tasksEntryRow
-                        anchors.centerIn: parent
-                        spacing: 10
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
 
-                        Rectangle {
-                            visible: taskSessionStore.busy
-                            width: 10
-                            height: 10
-                            radius: 5
-                            color: theme.colors.stageWorking
+                        SignalGlyph {
+                            accentColor: root.heroAccent
+                            pulsing: homeFeedStore.offerActionPending
+                                     || root.offerStatus === "pending"
+                                     || (root.heroMode === "task" && root.primaryTask && root.primaryTask.isBusy)
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
-                            text: agentTaskModel.count > 0
-                                ? (i18n.homeTasksEntry + " · " + agentTaskModel.count)
-                                : i18n.homeTasksEntry
-                            color: theme.colors.stagePaper
-                            font: theme.type.labelLarge
+                            text: root.heroHeaderLabel
+                            textFormat: Text.PlainText
+                            color: "#D2E1DD"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 24
+                            font.weight: Font.Medium
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
-                            text: "›"
-                            color: theme.colors.stageMuted
-                            font: theme.type.titleLarge
+                            visible: root.heroHeaderChannel.length > 0
+                            text: root.heroHeaderChannel
+                            textFormat: Text.PlainText
+                            color: "#A9B6B0"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 22
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: root.openTaskStage("")
-                    }
-                }
+                    // Right-aligned "台账 >" link matching screenshot
+                    Item {
+                        id: ledgerLinkBox
+                        visible: root.ledgerAvailable && root.heroMode !== "reply"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: ledgerLinkRow.implicitWidth
+                        height: 44
 
-                Rectangle {
-                    visible: commitmentStore.enabled
-                    height: 48
-                    width: ledgerEntryRow.implicitWidth + 32
-                    radius: 24
-                    color: theme.colors.stagePanel
-                    border.width: 1
-                    border.color: theme.colors.stageRule
+                        Row {
+                            id: ledgerLinkRow
+                            anchors.centerIn: parent
+                            spacing: 8
 
-                    Row {
-                        id: ledgerEntryRow
-                        anchors.centerIn: parent
-                        spacing: 10
+                            Text {
+                                text: i18n.homeLedgerEntry
+                                color: "#A6B7B0"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 24
+                                font.weight: Font.Medium
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
 
-                        Text {
-                            text: i18n.homeLedgerEntry
-                            color: theme.colors.stagePaper
-                            font: theme.type.labelLarge
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        Text {
-                            text: "›"
-                            color: theme.colors.stageMuted
-                            font: theme.type.titleLarge
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: root.openCommitmentLedger()
-                    }
-                }
-            }
-
-            Item { width: 1; height: 24 }
-
-            // Active / recently completed Agent task cards appear prominently
-            // above the static artwork carousel so users returning to HomePage
-            // immediately see live execution status without scrolling.
-            Column {
-                id: agentTasksSection
-                width: parent.width
-                spacing: 24
-                visible: agentTaskModel.count > 0
-
-                Repeater {
-                    model: agentTaskModel
-                    delegate: AgentTaskCard {
-                        width: agentTasksSection.width
-                        title: model.title
-                        totalSteps: model.totalSteps
-                        completedSteps: model.completedSteps
-                        progress: model.progress
-                        currentStepNumber: model.currentStepNumber
-                        currentStepTitle: model.currentStepTitle
-                        currentStepDetail: model.currentStepDetail
-                        isBusy: model.isBusy
-                        animateActive: root.visible && !root.mascotFullscreen
-                        onClicked: root.openTaskStage(model.sessionId)
-                    }
-                }
-            }
-
-            Item {
-                width: 1
-                height: 28
-                visible: agentTaskModel.count > 0
-            }
-
-            // Carousel: six pages cycling the two artworks, each a
-            // 1100 x 446 card clipped to a 42 px rounded rect with a
-            // borderSubtle hairline. The rounding is done with a mask
-            // (QtQuick.Effects), not Rectangle.clip, which only clips to
-            // the bounding rectangle.
-            Item {
-                id: carousel
-                width: parent.width
-                height: width * 446 / 1100
-
-                ListView {
-                    id: carouselList
-                    anchors.fill: parent
-                    orientation: ListView.Horizontal
-                    snapMode: ListView.SnapOneItem
-                    boundsBehavior: Flickable.StopAtBounds
-                    clip: true
-                    model: 6
-
-                    delegate: Item {
-                        width: ListView.view.width
-                        height: ListView.view.height
-
-                        Rectangle {
-                            id: cardMask
-                            anchors.fill: parent
-                            radius: theme.radii.carousel
-                            visible: false
-                            layer.enabled: true
-                        }
-
-                        Image {
-                            anchors.fill: parent
-                            source: index % 2 === 0 ? homeCardTaskUrl : homeCardCaseUrl
-                            fillMode: Image.PreserveAspectCrop
-                            verticalAlignment: Image.Top
-                            layer.enabled: true
-                            layer.effect: MultiEffect {
-                                maskEnabled: true
-                                maskSource: cardMask
+                            Text {
+                                text: "›"
+                                color: "#A6B7B0"
+                                font.pixelSize: 30
+                                anchors.verticalCenter: parent.verticalCenter
                             }
                         }
 
-                        Rectangle {
+                        MouseArea {
                             anchors.fill: parent
-                            radius: theme.radii.carousel
-                            color: "transparent"
+                            anchors.margins: -12
+                            onClicked: root.openCommitmentLedger()
+                        }
+                    }
+                }
+
+                // Left copy + actions column (Right side is occupied by 3D Vio)
+                Column {
+                    id: heroLeftCol
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: 24
+                    width: Math.round(parent.width * 0.57)
+                    spacing: 20
+
+                    // Hero Headline (`确认下周排期`)
+                    Text {
+                        width: parent.width
+                        text: root.heroTitle
+                        textFormat: Text.PlainText
+                        color: "#F3F3F1"
+                        font.family: theme.fontFamily
+                        font.pixelSize: 54
+                        font.weight: Font.DemiBold
+                        lineHeight: 1.2
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                    }
+
+                    // Body copy (`讨论里提了三个时间。要我起草一条消息确认吗？`)
+                    Text {
+                        visible: root.heroBody.length > 0
+                        width: parent.width
+                        text: root.heroBody
+                        textFormat: Text.PlainText
+                        color: (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
+                               ? theme.colors.stageError
+                               : "#AFB9B6"
+                        font.family: theme.fontFamily
+                        font.pixelSize: 26
+                        lineHeight: 1.48
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                    }
+
+                    // Reply draft / attachment preview (when heroMode === "reply")
+                    Column {
+                        visible: root.heroMode === "reply"
+                                 && root.liveReply !== null
+                                 && ((root.liveReply.draft && root.liveReply.draft.length > 0)
+                                     || (root.liveReply.fileName && root.liveReply.fileName.length > 0))
+                        width: parent.width
+                        spacing: 8
+
+                        Row {
+                            visible: root.liveReply && root.liveReply.draft && root.liveReply.draft.length > 0
+                            width: parent.width
+                            spacing: 12
+
+                            Text {
+                                id: draftTag
+                                text: i18n.proactiveDraftLabel
+                                color: "#96BCB1"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 22
+                                font.weight: Font.Medium
+                            }
+
+                            Text {
+                                width: parent.width - draftTag.implicitWidth - 12
+                                text: root.liveReply ? (root.liveReply.draft || "") : ""
+                                textFormat: Text.PlainText
+                                color: "#B6C0BC"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 23
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Row {
+                            visible: root.liveReply && root.liveReply.fileName && root.liveReply.fileName.length > 0
+                            width: parent.width
+                            spacing: 12
+
+                            Text {
+                                id: fileTag
+                                text: i18n.proactiveFileLabel
+                                color: "#96BCB1"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 22
+                                font.weight: Font.Medium
+                            }
+
+                            Text {
+                                width: parent.width - fileTag.implicitWidth - 12
+                                text: root.liveReply ? (root.liveReply.fileName || "") : ""
+                                textFormat: Text.PlainText
+                                color: "#B6C0BC"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 23
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                            }
+                        }
+                    }
+
+                    // Action row: [帮我做 >]   [反馈 v]
+                    Item {
+                        width: parent.width
+                        height: 66
+
+                        Row {
+                            id: actionRow
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 24
+
+                            // Primary dark-mint pill button matching screenshot
+                            Rectangle {
+                                id: primaryBtn
+                                visible: root.heroMode !== "offer"
+                                         || root.offerStatus === "submitted"
+                                         || root.offerStatus === "pending"
+                                         || homeFeedStore.offerActionPending
+                                         || (root.liveOffer && root.liveOffer.localExecution === true)
+                                height: 62
+                                width: primaryBtnRow.implicitWidth + 46
+                                radius: 12
+                                color: primaryBtnArea.pressed ? "#1C352C" : "#14251F"
+                                border.width: 1
+                                border.color: "#38514B"
+                                opacity: root.offerAcceptBlocked ? 0.65 : 1.0
+
+                                Row {
+                                    id: primaryBtnRow
+                                    anchors.centerIn: parent
+                                    spacing: 12
+
+                                    Text {
+                                        text: root.primaryButtonLabel
+                                        color: "#C3EDE0"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 25
+                                        font.weight: Font.Medium
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+
+                                    Text {
+                                        visible: !root.offerAcceptBlocked
+                                        text: "›"
+                                        color: "#C3EDE0"
+                                        font.pixelSize: 30
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: primaryBtnArea
+                                    anchors.fill: parent
+                                    enabled: !root.offerAcceptBlocked
+                                    onClicked: root.triggerPrimaryAction()
+                                }
+                            }
+
+                            // Feedback dropdown trigger (`反馈 ⌄`), visible for active offers
+                            Item {
+                                id: feedbackTrigger
+                                visible: root.offerAwaitingChoice
+                                width: feedbackRow.implicitWidth + 16
+                                height: 62
+
+                                Row {
+                                    id: feedbackRow
+                                    anchors.centerIn: parent
+                                    spacing: 8
+
+                                    Text {
+                                        text: i18n.proactiveFeedback
+                                        color: root.feedbackMenuOpen ? "#D8E7DF" : "#AAB6B0"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 23
+                                        font.weight: Font.Medium
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+
+                                    Text {
+                                        text: root.feedbackMenuOpen ? "⌃" : "⌄"
+                                        color: root.feedbackMenuOpen ? "#D8E7DF" : "#AAB6B0"
+                                        font.pixelSize: 22
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: root.feedbackMenuOpen = !root.feedbackMenuOpen
+                                }
+                            }
+                        }
+
+                        // Inline popover for feedback options (`与我相关` / `与我无关`)
+                        Rectangle {
+                            visible: root.feedbackMenuOpen && root.offerAwaitingChoice
+                            x: primaryBtn.width + 24
+                            y: -implicitHeight - 8
+                            width: Math.max(210, fbOptionsCol.implicitWidth + 16)
+                            implicitHeight: fbOptionsCol.implicitHeight + 16
+                            height: implicitHeight
+                            radius: 12
+                            color: "#141B18"
                             border.width: 1
-                            border.color: theme.colors.borderSubtle
+                            border.color: "#35413C"
+                            z: 10
+
+                            Column {
+                                id: fbOptionsCol
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 4
+
+                                Rectangle {
+                                    width: parent.width
+                                    height: 52
+                                    radius: 8
+                                    color: usefulArea.pressed ? "#22302B" : "transparent"
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 16
+                                        text: i18n.proactiveUseful
+                                        color: "#E2EBE6"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 22
+                                    }
+
+                                    MouseArea {
+                                        id: usefulArea
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            root.feedbackMenuOpen = false
+                                            if (root.liveOffer)
+                                                homeFeedStore.actOnOffer(root.liveOffer.id, "useful", root.liveOffer.instanceId || "")
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: parent.width
+                                    height: 52
+                                    radius: 8
+                                    color: dismissArea.pressed ? "#22302B" : "transparent"
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 16
+                                        text: i18n.proactiveDismiss
+                                        color: "#E2EBE6"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 22
+                                    }
+
+                                    MouseArea {
+                                        id: dismissArea
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            root.feedbackMenuOpen = false
+                                            if (root.liveOffer)
+                                                homeFeedStore.actOnOffer(root.liveOffer.id, "dismiss", root.liveOffer.instanceId || "")
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            Item { width: 1; height: 28 }
-
-            // Cards. Suggestion and scheduled tasks sit below the carousel.
+            // ── Section 2: Helper Messages (`.feed-helper-messages`) ─────────
+            // Peeks into the bottom of screen 1 right beneath a `#303331` line,
+            // matching the user's screenshot ("• 小帮手消息 产品动态  今天 09:00").
             Column {
-                id: cards
+                id: helperSection
+                visible: root.activeHelperNotice !== null
                 width: parent.width
-                spacing: 28
+                spacing: 0
 
-                TaskCard {
-                    visible: root.latestSuggestion !== null
-                    width: cards.width
-                    title: root.latestSuggestion ? root.latestSuggestion.name : ""
-                    dateText: root.latestSuggestion ? root.fireText(root.latestSuggestion.fireTimeMs, i18n.zh) : ""
-                    actionLabel: i18n.homeSuggestionAction
-                    tagLabel: i18n.homeSuggestionTag
-                    actionColor: theme.colors.accent
-                    datePillColor: theme.colors.pillNeutral
+                readonly property var notice: root.activeHelperNotice
+                readonly property bool expanded: notice !== null && root.expandedNoticeId === notice.id
+                readonly property bool marking: notice !== null && homeFeedStore.noticeBusyId === notice.id
+                readonly property bool failed: notice !== null && homeFeedStore.noticeErrorId === notice.id
+
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: "#303331"
+                }
+
+                Item {
+                    width: parent.width
+                    implicitHeight: helperSummaryCol.implicitHeight + 52
+                    height: implicitHeight
+
+                    Column {
+                        id: helperSummaryCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 14
+
+                        // Meta row: [• 小帮手消息] [产品动态] ...... [今天 09:00]
+                        Item {
+                            width: parent.width
+                            height: 30
+
+                            Row {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 10
+                                    height: 10
+                                    radius: 5
+                                    color: "#A2D9CD"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    text: i18n.helperMessageLabel
+                                    color: "#A2D9CD"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 23
+                                    font.weight: Font.Medium
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    visible: helperSection.notice && helperSection.notice.source.length > 0
+                                    text: helperSection.notice ? helperSection.notice.source : ""
+                                    textFormat: Text.PlainText
+                                    color: "#B5C1BB"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 23
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            Text {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: helperSection.notice ? i18n.formatHomeTime(helperSection.notice.createdAtMs) : ""
+                                color: "#9EA7A2"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 22
+                            }
+                        }
+
+                        // Title row: [纸舟笔记支持 Markdown 导出了] ......... [⌄]
+                        Item {
+                            width: parent.width
+                            height: Math.max(40, helperTitleText.implicitHeight)
+
+                            Text {
+                                id: helperTitleText
+                                anchors.left: parent.left
+                                anchors.right: helperChevron.left
+                                anchors.rightMargin: 16
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: helperSection.notice ? helperSection.notice.title : ""
+                                textFormat: Text.PlainText
+                                color: "#EEEFEC"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 33
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                id: helperChevron
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: helperSection.expanded ? "⌃" : "⌄"
+                                color: "#A4B7B0"
+                                font.pixelSize: 28
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (!helperSection.notice)
+                                return
+                            root.expandedNoticeId = helperSection.expanded ? "" : helperSection.notice.id
+                        }
+                    }
+                }
+
+                // Expandable detail panel with body + "知道了" mark-read button
+                Column {
+                    visible: helperSection.expanded && helperSection.notice !== null
+                    width: parent.width
+                    spacing: 14
+                    bottomPadding: 26
+
+                    Text {
+                        visible: helperSection.notice && helperSection.notice.body.length > 0
+                        width: parent.width
+                        text: helperSection.notice ? helperSection.notice.body : ""
+                        textFormat: Text.PlainText
+                        color: "#BCC7C2"
+                        font.family: theme.fontFamily
+                        font.pixelSize: 24
+                        lineHeight: 1.5
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Row {
+                        spacing: 20
+
+                        Rectangle {
+                            height: 48
+                            width: markReadLabel.implicitWidth + 28
+                            radius: 8
+                            color: markReadArea.pressed ? "#182924" : "transparent"
+                            opacity: helperSection.marking ? 0.6 : 1.0
+
+                            Text {
+                                id: markReadLabel
+                                anchors.centerIn: parent
+                                text: helperSection.marking ? i18n.helperMarkingRead : i18n.helperMarkRead
+                                color: "#A8DDCF"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 23
+                                font.weight: Font.Medium
+                            }
+
+                            MouseArea {
+                                id: markReadArea
+                                anchors.fill: parent
+                                enabled: !helperSection.marking
+                                onClicked: {
+                                    if (helperSection.notice)
+                                        homeFeedStore.markHelperNoticeRead(helperSection.notice.id)
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: helperSection.failed
+                            text: i18n.helperMarkReadFailed
+                            color: "#E6B6A9"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 21
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+            }
+
+            // ── Section 3: Secondary Active Agent Tasks ──────────────────────
+            // Show all tasks when hero displays an offer/reply, or all tasks
+            // beyond `sessions[0]` when hero already displays the primary task.
+            Column {
+                id: secondaryTasksSection
+                readonly property var secondaryTasks: {
+                    const all = taskSessionStore.sessions || []
+                    if (root.heroMode === "task")
+                        return all.length > 1 ? all.slice(1) : []
+                    return all
+                }
+                visible: secondaryTasks.length > 0
+                width: parent.width
+                spacing: 18
+                topPadding: 22
+                bottomPadding: 22
+
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: "#303331"
                 }
 
                 Repeater {
-                    model: root.nextTasks
-                    delegate: TaskCard {
-                        width: cards.width
-                        title: modelData.name
-                        dateText: root.fireText(modelData.fireTimeMs, i18n.zh)
-                        actionLabel: i18n.homeScheduledAction
-                        tagLabel: i18n.homeScheduledTag
-                        actionColor: theme.colors.accentDim
-                        datePillColor: theme.colors.pillScrim
-                        large: true
+                    model: secondaryTasksSection.secondaryTasks
+                    delegate: AgentTaskCard {
+                        width: feedColumn.width
+                        title: modelData.title || ""
+                        totalSteps: modelData.totalSteps || 0
+                        completedSteps: modelData.completedSteps || 0
+                        progress: modelData.progress || 0.0
+                        currentStepNumber: modelData.currentStepNumber || 0
+                        currentStepTitle: modelData.currentStepTitle || ""
+                        currentStepDetail: modelData.currentStepDetail || ""
+                        isBusy: modelData.isBusy !== false
+                        animateActive: root.visible && !root.mascotFullscreen
+                        onClicked: root.openTaskStage(modelData.sessionId || "")
+                    }
+                }
+            }
+
+            // ── Section 4: Recent Chats (`.feed-history`, scrolled below fold) ─
+            Column {
+                id: recentChatsSection
+                width: parent.width
+                spacing: 0
+
+                // Empty / Loading / Error state when no chats exist
+                Item {
+                    visible: (homeFeedStore.recentChats || []).length === 0
+                    width: parent.width
+                    height: 136
+
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: "#303331"
+                    }
+
+                    Column {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+
+                        Text {
+                            text: i18n.recentChatsTitle
+                            color: "#B4B9B7"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 22
+                            font.weight: Font.Medium
+                        }
+
+                        Row {
+                            spacing: 18
+
+                            Text {
+                                text: !homeFeedStore.chatsLoaded
+                                      ? i18n.recentChatsLoading
+                                      : (homeFeedStore.chatsError.length > 0
+                                         ? i18n.recentChatsFailed
+                                         : i18n.recentChatsEmpty)
+                                color: "#9EA7A2"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 24
+                            }
+
+                            Text {
+                                visible: homeFeedStore.chatsLoaded && homeFeedStore.chatsError.length > 0
+                                text: i18n.proactiveRetry
+                                color: "#BBDFD3"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 24
+                                font.underline: true
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -8
+                                    onClicked: homeFeedStore.refreshChats()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Individual recent chat cards matching `.feed-chat`
+                Repeater {
+                    model: homeFeedStore.recentChats || []
+                    delegate: Item {
+                        width: recentChatsSection.width
+                        implicitHeight: chatCardCol.implicitHeight + 48
+                        height: implicitHeight
+
+                        readonly property var chat: modelData
+
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: "#303331"
+                        }
+
+                        Column {
+                            id: chatCardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+
+                            Row {
+                                spacing: 18
+
+                                Text {
+                                    text: i18n.recentChatLabel
+                                    color: "#B4B9B7"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 22
+                                    font.weight: Font.Medium
+                                }
+
+                                Text {
+                                    text: i18n.formatHomeTime(chat.updatedAtMs)
+                                    color: "#9EA7A2"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 22
+                                }
+                            }
+
+                            Item {
+                                width: parent.width
+                                height: Math.max(38, chatTitleText.implicitHeight)
+
+                                Text {
+                                    id: chatTitleText
+                                    anchors.left: parent.left
+                                    anchors.right: chatArrow.left
+                                    anchors.rightMargin: 16
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: (chat.title && chat.title.length > 0)
+                                          ? chat.title : i18n.recentChatUntitled
+                                    textFormat: Text.PlainText
+                                    color: "#EEEFEC"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 31
+                                    font.weight: Font.Medium
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+
+                                Text {
+                                    id: chatArrow
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "›"
+                                    color: "#9FAEA8"
+                                    font.pixelSize: 30
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                root.activeChatTitle = (chat.title && chat.title.length > 0)
+                                    ? chat.title : i18n.recentChatUntitled
+                                homeFeedStore.loadChatHistory(chat.id)
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    // Pure-black backdrop behind the expanded mascot so the full 1240 x 1080
-    // surface smoothly fades into away mode and blocks stray touches from
-    // reaching the receding feed underneath.
+    // Full-screen backdrop for expanded 3D mascot mode ------------------------
     Rectangle {
         id: fullscreenBackdrop
         anchors.fill: parent
-        z: 0
+        z: 1
         color: theme.colors.awayBackground
         opacity: root.fullscreenBackdropOpacity
         visible: root.fullscreenLayerActive
@@ -706,12 +1241,7 @@ Item {
         }
     }
 
-    // Back layer of the wall phone: fixed wall plate, glowing call lamp, and
-    // helical coiled cord + cyan soundwaves. Stacked BEHIND the transparent 3D
-    // MascotScene (which holds both Vio and the real 3D handset) and shares
-    // mascotSlot's exact hero zoom transform + wallMotion.slideOffsetX so the
-    // 2D base plate, GPU cord, and 3D handset slide in/out as one solid unit
-    // with 0 px drift and zero 3D alpha pop.
+    // Back layer of the 3D wall phone (base plate + coiled cord) --------------
     Item {
         id: wallPhoneBackLayer
         x: root.heroTx
@@ -720,7 +1250,7 @@ Item {
         height: root.height
         transformOrigin: Item.TopLeft
         scale: root.heroScale
-        z: 1
+        z: 2
         visible: root.wallPhoneVisible
 
         Item {
@@ -737,8 +1267,6 @@ Item {
                 mipmap: true
             }
 
-            // Soft coral-peach halo + indicator pill from wall.css (.vio-wall-lamp),
-            // lit once Vio reaches the handset and throughout the call.
             Rectangle {
                 x: parent.width * 0.5993 - 3
                 y: parent.height * 0.7629 - 3
@@ -779,9 +1307,6 @@ Item {
         }
     }
 
-    // Dual cyan optical ribbon waves emerging behind both sides of Vio's
-    // helmet while listening (VioLoop-UI .vio-back-wave), rendered on GPU
-    // behind the transparent 3D mascot View3D.
     ListeningWaveItem {
         id: listeningBackWave
         x: root.heroTx
@@ -790,85 +1315,83 @@ Item {
         height: root.height
         transformOrigin: Item.TopLeft
         scale: root.heroScale
-        z: 0.5
+        z: 1.5
         visible: root.fullscreenLayerActive && wallMotion.listeningPresence > 0.001
         waveOpacity: wallMotion.listeningPresence * root.fullscreenControlsOpacity
         level: wallMotion.smoothedVoiceLevel
         timeSec: wallMotion.hoverClockSec
     }
 
-    // The mascot: in home steady state it sits in front2's 220 x 220 robot
-    // slot (low GPU load). When tapped, it switches once to the 1240 x 1080
-    // full-screen backing View3D and glides smoothly from the top-right slot
-    // to full screen via native `x`/`y` + TopLeft `scale` (p' = scale*p + (x,y)),
-    // zero FBO reallocation during the flight and uninterrupted 3D animation.
+    // Live 3D Mascot Stage: rests in the right half of the Proactive Hero card
+    // (tracking `-feed.contentY` as the user scrolls) and glides smoothly into
+    // full-screen mode with zero FBO reallocation when tapped.
     Item {
-        id: mascotSlot
-        z: 2
-        x: root.fullscreenLayerActive ? root.heroTx : root.width - root.mascotSlotSize - root.mascotSlotRightMargin
-        y: root.fullscreenLayerActive ? root.heroTy : root.topInset + root.mascotSlotTopMargin
-        width: root.fullscreenLayerActive ? root.width : root.mascotSlotSize
-        height: root.fullscreenLayerActive ? root.height : root.mascotSlotSize
-        transformOrigin: Item.TopLeft
-        scale: root.fullscreenLayerActive ? root.heroScale : 1.0
+        id: mascotClipMask
+        anchors.fill: parent
+        anchors.topMargin: root.fullscreenLayerActive ? 0 : root.topInset
+        clip: !root.fullscreenLayerActive
+        z: 3
+        visible: homeFeedStore.activeChatId.length === 0
 
-        MascotScene {
-            id: scene
-            anchors.fill: parent
-            steadyLamp: mascot.steadyLamp
-            // Designer's full-screen framing + floor glow when expanded
-            // (matching MascotScene.qml's defaults); closer framing without
-            // the floor in the 220 x 220 home slot so the model fills the
-            // corner cleanly with margin for moving clips. Transparent in
-            // both modes so the wall-phone base and coiled cord composite
-            // behind Vio's 3D silhouette in full-screen mode.
-            cameraDistance: root.fullscreenLayerActive ? 5.10 : 4.00
-            cameraHeight: root.fullscreenLayerActive ? 1.10 : 0.92
-            cameraPitch: root.fullscreenLayerActive ? -5.7 : -3
-            transparentBackground: true
-            showFloor: root.fullscreenLayerActive && root.fullscreenFloorOpacity > 0.001
-            floorOpacity: root.fullscreenFloorOpacity
-            voicePresence: root.fullscreenLayerActive
-                           ? wallMotion.speakingFloorPresence * root.fullscreenControlsOpacity
-                           : 0.0
-            voiceLevel: wallMotion.smoothedPlaybackLevel
-            voicePulse: wallMotion.floorRipplePhase
-            rigOffset: root.fullscreenLayerActive
-                       ? Qt.vector3d(wallMotion.rigOffset.x * root.fullscreenControlsOpacity,
-                                     wallMotion.rigOffset.y * root.fullscreenControlsOpacity,
-                                     wallMotion.rigOffset.z * root.fullscreenControlsOpacity)
-                       : Qt.vector3d(0, 0, 0)
-            rigTiltDeg: root.fullscreenLayerActive
-                        ? wallMotion.rigTiltDeg * root.fullscreenControlsOpacity
-                        : 0.0
-            floorScale: root.fullscreenLayerActive
-                        ? 1.0 + (wallMotion.floorScale - 1.0) * root.fullscreenControlsOpacity
-                        : 1.0
-            showWallHandset: root.wallPhoneVisible
-            wallHandsetPosition: wallMotion.handsetPosition
-            wallHandsetScale: wallMotion.handsetScale
-            wallHandsetYaw: wallMotion.handsetYawDeg
-            wallHandsetTilt: wallMotion.handsetTiltDeg
-        }
+        Item {
+            id: mascotSlot
+            x: root.fullscreenLayerActive ? root.heroTx : root.mascotSlotRestX
+            y: root.fullscreenLayerActive
+               ? root.heroTy
+               : (root.mascotSlotRestY - root.topInset - feed.contentY)
+            width: root.fullscreenLayerActive ? root.width : root.mascotSlotSize
+            height: root.fullscreenLayerActive ? root.height : root.mascotSlotSize
+            transformOrigin: Item.TopLeft
+            scale: root.fullscreenLayerActive ? root.heroScale : 1.0
 
-        TapHandler {
-            onTapped: function (point) { root.handleMascotTap(point.position) }
-        }
+            MascotScene {
+                id: scene
+                anchors.fill: parent
+                steadyLamp: mascot.steadyLamp
+                cameraDistance: root.fullscreenLayerActive ? 5.10 : 4.00
+                cameraHeight: root.fullscreenLayerActive ? 1.10 : 0.92
+                cameraPitch: root.fullscreenLayerActive ? -5.7 : -3
+                transparentBackground: true
+                showFloor: root.fullscreenLayerActive && root.fullscreenFloorOpacity > 0.001
+                floorOpacity: root.fullscreenFloorOpacity
+                voicePresence: root.fullscreenLayerActive
+                               ? wallMotion.speakingFloorPresence * root.fullscreenControlsOpacity
+                               : 0.0
+                voiceLevel: wallMotion.smoothedPlaybackLevel
+                voicePulse: wallMotion.floorRipplePhase
+                rigOffset: root.fullscreenLayerActive
+                           ? Qt.vector3d(wallMotion.rigOffset.x * root.fullscreenControlsOpacity,
+                                         wallMotion.rigOffset.y * root.fullscreenControlsOpacity,
+                                         wallMotion.rigOffset.z * root.fullscreenControlsOpacity)
+                           : Qt.vector3d(0, 0, 0)
+                rigTiltDeg: root.fullscreenLayerActive
+                            ? wallMotion.rigTiltDeg * root.fullscreenControlsOpacity
+                            : 0.0
+                floorScale: root.fullscreenLayerActive
+                            ? 1.0 + (wallMotion.floorScale - 1.0) * root.fullscreenControlsOpacity
+                            : 1.0
+                showWallHandset: root.wallPhoneVisible
+                wallHandsetPosition: wallMotion.handsetPosition
+                wallHandsetScale: wallMotion.handsetScale
+                wallHandsetYaw: wallMotion.handsetYawDeg
+                wallHandsetTilt: wallMotion.handsetTiltDeg
+            }
 
-        // Text only: the GUI thread is stuck inside the load for most of
-        // the wait, so anything animated would sit frozen and look hung.
-        Text {
-            visible: scene.loadState !== "ready"
-            anchors.centerIn: parent
-            color: theme.colors.textMuted
-            font.pixelSize: root.fullscreenLayerActive ? 32 : 16
-            text: scene.loadState === "error" ? i18n.modelLoadFailed : i18n.loadingModel
+            TapHandler {
+                onTapped: function (point) { root.handleMascotTap(point.position) }
+            }
+
+            Text {
+                visible: scene.loadState !== "ready"
+                anchors.centerIn: parent
+                color: theme.colors.textMuted
+                font.pixelSize: root.fullscreenLayerActive ? 32 : 18
+                text: scene.loadState === "error" ? i18n.modelLoadFailed : i18n.loadingModel
+            }
         }
     }
 
-    // Touch hit target covering both the wall phone base and the in-place
-    // hovering 3D handset beside it (kept above mascotSlot at z: 4 and locked
-    // to the same hero/slide transform as wallPhoneBackLayer).
+    // Wall-phone hit target + voice notice pill (fullscreen mode) -------------
     Item {
         id: wallPhoneHitLayer
         x: root.heroTx
@@ -891,9 +1414,6 @@ Item {
             onClicked: root.toggleWallCall()
         }
 
-        // Subtle status/error hint below the wall phone when starting a
-        // realtime voice call fails, the upstream link stalls, or the user
-        // hangs up while a background Agent task continues running.
         Rectangle {
             readonly property string noticeText: voiceCall.errorText.length > 0
                                                  ? voiceCall.errorText
@@ -916,6 +1436,7 @@ Item {
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, 428)
                 text: parent.noticeText
+                textFormat: Text.PlainText
                 color: theme.colors.text
                 font.pixelSize: 22
                 elide: Text.ElideRight
@@ -923,10 +1444,7 @@ Item {
         }
     }
 
-    // Top-left back button in full-screen mascot mode. Placed above mascotSlot
-    // and the phone hit layer so its MouseArea intercepts touches cleanly;
-    // transition fade lives on the wrapper so BackArrowButton keeps its own
-    // pressed-state opacity feedback.
+    // Top-left back button in full-screen mascot mode -------------------------
     Item {
         id: fullscreenBackWrapper
         z: 5
@@ -949,18 +1467,34 @@ Item {
         }
     }
 
-    // Edge-swipe shortcuts matching the retained product pages (right edge
-    // swipe-left -> TaskStagePage; bottom edge swipe-up -> CommitmentPage when
-    // enabled). DragHandler grabs only after an intentional drag past threshold
-    // so ordinary taps and feed scrolls in the edge bands are never swallowed.
+    // Right-edge vertical Task Stage handle & swipe-left shortcut (matches the
+    // subtle vertical dark bar on the right edge of the VioLoop-Box-UI screenshot).
     Item {
-        id: rightEdgeSwipe
-        z: 2
+        id: rightEdgeRail
+        z: 4
+        visible: root.homeUiOpacity > 0.001 && homeFeedStore.activeChatId.length === 0
+        opacity: root.homeUiOpacity
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: root.topInset + root.mascotSlotSize + 24
+        anchors.topMargin: root.topInset + 24
         anchors.bottom: parent.bottom
-        width: 56
+        anchors.bottomMargin: 24
+        width: 48
+
+        Rectangle {
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            width: 6
+            height: taskSessionStore.busy ? 156 : 112
+            radius: 3
+            color: taskSessionStore.busy ? theme.colors.stageWorking : "#3B403E"
+        }
+
+        TapHandler {
+            enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05
+            onTapped: root.openTaskStage("")
+        }
 
         DragHandler {
             target: null
@@ -978,36 +1512,133 @@ Item {
         }
     }
 
-    Item {
-        id: bottomEdgeSwipe
-        z: 2
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 56
+    // Full-screen Recent Chat transcript reader overlay (`.feed-reader`) ------
+    Rectangle {
+        id: chatReaderOverlay
+        z: 6
+        anchors.fill: parent
+        color: "#070A09"
+        visible: homeFeedStore.activeChatId.length > 0
 
-        DragHandler {
-            target: null
-            enabled: commitmentStore.enabled && !root.mascotFullscreen && root.fullscreenProgress < 0.05
-            xAxis.enabled: false
-            dragThreshold: 24
-            onActiveChanged: {
-                if (!active) {
-                    const dx = centroid.position.x - centroid.pressPosition.x
-                    const dy = centroid.position.y - centroid.pressPosition.y
-                    if (dy < -48 && Math.abs(dy) > Math.abs(dx) * 1.4)
-                        root.openCommitmentLedger()
+        Column {
+            id: chatReaderCol
+            anchors.fill: parent
+            anchors.leftMargin: 56
+            anchors.rightMargin: 56
+            anchors.topMargin: 28
+            anchors.bottomMargin: 28
+            spacing: 16
+
+            Row {
+                id: chatReaderBackRow
+                spacing: 16
+
+                BackArrowButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: homeFeedStore.clearActiveChat()
+                }
+
+                Text {
+                    text: i18n.backLabel
+                    color: "#C0D8CF"
+                    font.family: theme.fontFamily
+                    font.pixelSize: 24
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -10
+                        onClicked: homeFeedStore.clearActiveChat()
+                    }
+                }
+            }
+
+            Text {
+                id: chatReaderTitle
+                width: parent.width
+                text: root.activeChatTitle
+                textFormat: Text.PlainText
+                color: "#F0F2EE"
+                font.family: theme.fontFamily
+                font.pixelSize: 38
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+
+            Flickable {
+                width: parent.width
+                height: Math.max(0, chatReaderCol.height - chatReaderBackRow.height - chatReaderTitle.height - 32)
+                contentWidth: width
+                contentHeight: Math.max(height, chatTurnsCol.implicitHeight + 36)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                Text {
+                    visible: homeFeedStore.activeChatLoading
+                             || homeFeedStore.activeChatError.length > 0
+                             || (homeFeedStore.activeChatMessages || []).length === 0
+                    anchors.centerIn: parent
+                    text: homeFeedStore.activeChatLoading
+                          ? i18n.chatLoading
+                          : (homeFeedStore.activeChatError.length > 0
+                             ? i18n.chatLoadFailed
+                             : i18n.chatEmpty)
+                    color: "#B6BFBB"
+                    font.family: theme.fontFamily
+                    font.pixelSize: 26
+                }
+
+                Column {
+                    id: chatTurnsCol
+                    width: parent.width
+                    visible: !homeFeedStore.activeChatLoading
+                             && homeFeedStore.activeChatError.length === 0
+                             && (homeFeedStore.activeChatMessages || []).length > 0
+                    spacing: 0
+
+                    Repeater {
+                        model: homeFeedStore.activeChatMessages || []
+                        delegate: Column {
+                            width: chatTurnsCol.width
+                            spacing: 8
+                            topPadding: 18
+                            bottomPadding: 18
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: "#29302C"
+                            }
+
+                            Text {
+                                text: modelData.role === "user" ? i18n.chatRoleUser : "Vio"
+                                color: "#9EB5A9"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 21
+                                font.weight: Font.Medium
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: modelData.content || ""
+                                textFormat: Text.PlainText
+                                color: "#F0F2EE"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 25
+                                lineHeight: 1.5
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    // The performance readout only appears while a recording is running.
-    // Its one-second timer is what feeds perfRecorder, so this doubles as
-    // the recorder's heartbeat; with no recording there is nothing to show
-    // and nothing to measure.
     PerfOverlay {
-        z: 6
+        z: 7
         visible: perfRecorder.file.length > 0
         anchors.right: parent.right
         anchors.bottom: parent.bottom

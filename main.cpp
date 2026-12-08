@@ -11,6 +11,7 @@
 
 #include "src/ClipPlayer.h"
 #include "src/CommitmentStore.h"
+#include "src/HomeFeedStore.h"
 #include "src/HomeStore.h"
 #include "src/JournalLog.h"
 #include "src/LocaleStore.h"
@@ -120,6 +121,10 @@ int main(int argc, char *argv[])
     // `/todo/list` while CommitmentPage is open), isolated on its own RestClient.
     auto *todoRest = new RestClient(&engine);
     auto *commitments = new CommitmentStore(10000, 5000, &engine);
+    // Live homepage feed (PC-synced proactive offer + TabTab drafts + helper
+    // notices + recent chats), isolated on its own RestClient.
+    auto *homeFeedRest = new RestClient(&engine);
+    auto *homeFeed = new HomeFeedStore(30000, &engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
     auto *screenOverlay = new ScreenOverlay(&engine);
     auto *systemStats = new SystemStats(&engine);
@@ -205,6 +210,12 @@ int main(int argc, char *argv[])
     QObject::connect(commitments, &CommitmentStore::getRequested, todoRest, &RestClient::get);
     QObject::connect(todoRest, &RestClient::requestSucceeded, commitments, &CommitmentStore::responseReceived);
     QObject::connect(todoRest, &RestClient::requestFailed, commitments, &CommitmentStore::requestFailed);
+    QObject::connect(sse, &SseClient::connected, homeFeed, &HomeFeedStore::eventsConnected);
+    QObject::connect(sse, &SseClient::eventReceived, homeFeed, &HomeFeedStore::eventReceived);
+    QObject::connect(homeFeed, &HomeFeedStore::getRequested, homeFeedRest, &RestClient::get);
+    QObject::connect(homeFeed, &HomeFeedStore::postRequested, homeFeedRest, &RestClient::postJson);
+    QObject::connect(homeFeedRest, &RestClient::requestSucceeded, homeFeed, &HomeFeedStore::responseReceived);
+    QObject::connect(homeFeedRest, &RestClient::requestFailed, homeFeed, &HomeFeedStore::requestFailed);
     // For looking at a conversation phase without starting a voice
     // session, e.g. EDGE_KIOSK_MASCOT_CONVERSATION=listening (the
     // backend's names, see MascotInputs.h). Unset in normal use.
@@ -240,6 +251,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("voiceCall", voiceCall);
     engine.rootContext()->setContextProperty("taskSessionStore", taskSessionStore);
     engine.rootContext()->setContextProperty("commitmentStore", commitments);
+    engine.rootContext()->setContextProperty("homeFeedStore", homeFeed);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
     engine.rootContext()->setContextProperty("perfRecorder", perfRecorder);
     engine.rootContext()->setContextProperty("mascot", mascot);
@@ -355,6 +367,7 @@ int main(int argc, char *argv[])
     sse->start();
     status->start();
     home->start();
+    homeFeed->start();
     commitments->startStatus();
 
     return app.exec();
