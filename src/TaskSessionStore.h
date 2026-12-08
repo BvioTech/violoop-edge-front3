@@ -18,6 +18,7 @@ class TaskSessionStore : public QObject
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY sessionsChanged)
     Q_PROPERTY(QString primarySessionId READ primarySessionId NOTIFY sessionsChanged)
+    Q_PROPERTY(QString selectedSessionId READ selectedSessionId WRITE setSelectedSessionId NOTIFY selectedSessionIdChanged)
 
 public:
     explicit TaskSessionStore(int pollMs = 5000, QObject *parent = nullptr);
@@ -27,6 +28,8 @@ public:
     QVariantList sessions() const { return m_projected; }
     bool busy() const { return !m_primarySessionId.isEmpty(); }
     QString primarySessionId() const { return m_primarySessionId; }
+    QString selectedSessionId() const { return m_selectedSessionId; }
+    void setSelectedSessionId(const QString &sessionId);
 
 public slots:
     void eventsConnected();
@@ -35,6 +38,7 @@ public slots:
 
 signals:
     void sessionsChanged();
+    void selectedSessionIdChanged();
     void snapshotWanted(const QString &path);
 
 private:
@@ -47,6 +51,7 @@ private:
 
     QVariantList m_projected;
     QString m_primarySessionId;
+    QString m_selectedSessionId;
 
     int m_mutationSeq = 0;
     bool m_snapshotInFlight = false;

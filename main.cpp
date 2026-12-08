@@ -10,6 +10,7 @@
 #include <QtQml>
 
 #include "src/ClipPlayer.h"
+#include "src/CommitmentStore.h"
 #include "src/HomeStore.h"
 #include "src/JournalLog.h"
 #include "src/LocaleStore.h"
@@ -115,6 +116,10 @@ int main(int argc, char *argv[])
     // SSE `plan.*` / `task_session.*`), driving both HomePage's Agent status
     // cards and MascotInputs' Working condition.
     auto *taskSessionStore = new TaskSessionStore(5000, &engine);
+    // Read-only proactive ledger / to-do store (`/todo/status` gate +
+    // `/todo/list` while CommitmentPage is open), isolated on its own RestClient.
+    auto *todoRest = new RestClient(&engine);
+    auto *commitments = new CommitmentStore(10000, 5000, &engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
     auto *screenOverlay = new ScreenOverlay(&engine);
     auto *systemStats = new SystemStats(&engine);
@@ -147,8 +152,12 @@ int main(int argc, char *argv[])
     QObject::connect(rest, &RestClient::requestFailed, locale,
                      [locale](const QString &path) { locale->snapshotReceived(path, 0, QString()); });
     prompts->setChinese(locale->isZh());
+    voiceCall->setChinese(locale->isZh());
     QObject::connect(locale, &LocaleStore::languageChanged, prompts,
-                     [prompts, locale]() { prompts->setChinese(locale->isZh()); });
+                     [prompts, voiceCall, locale]() {
+                         prompts->setChinese(locale->isZh());
+                         voiceCall->setChinese(locale->isZh());
+                     });
     QObject::connect(stress, &StressStore::getRequested, stressRest, &RestClient::get);
     QObject::connect(stress, &StressStore::postRequested, stressRest, &RestClient::postJson);
     QObject::connect(stressRest, &RestClient::requestSucceeded, stress, &StressStore::responseReceived);
@@ -193,6 +202,9 @@ int main(int argc, char *argv[])
                      [mascotInputs, taskSessionStore]() {
                          mascotInputs->setActiveTaskSession(taskSessionStore->primarySessionId());
                      });
+    QObject::connect(commitments, &CommitmentStore::getRequested, todoRest, &RestClient::get);
+    QObject::connect(todoRest, &RestClient::requestSucceeded, commitments, &CommitmentStore::responseReceived);
+    QObject::connect(todoRest, &RestClient::requestFailed, commitments, &CommitmentStore::requestFailed);
     // For looking at a conversation phase without starting a voice
     // session, e.g. EDGE_KIOSK_MASCOT_CONVERSATION=listening (the
     // backend's names, see MascotInputs.h). Unset in normal use.
@@ -227,6 +239,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("stressStore", stress);
     engine.rootContext()->setContextProperty("voiceCall", voiceCall);
     engine.rootContext()->setContextProperty("taskSessionStore", taskSessionStore);
+    engine.rootContext()->setContextProperty("commitmentStore", commitments);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
     engine.rootContext()->setContextProperty("perfRecorder", perfRecorder);
     engine.rootContext()->setContextProperty("mascot", mascot);
@@ -342,6 +355,7 @@ int main(int argc, char *argv[])
     sse->start();
     status->start();
     home->start();
+    commitments->startStatus();
 
     return app.exec();
 }

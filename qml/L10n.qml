@@ -18,6 +18,87 @@ QtObject {
     readonly property string homeNoUpcomingRun: zh ? "暂无下次执行" : "No upcoming run"
     readonly property string homeToday: zh ? "今天" : "Today"
     readonly property string homeTomorrow: zh ? "明天" : "Tomorrow"
+    readonly property string homeHangupNotice: zh ? "已挂断，任务继续在后台执行" : "Call ended — task continues in background"
+    readonly property string homeReconnectNotice: zh ? "网络波动，正在重连…" : "Unstable network, reconnecting…"
+    readonly property string homeTasksEntry: zh ? "任务进度" : "Task progress"
+    readonly property string homeLedgerEntry: zh ? "台账" : "Ledger"
+
+    // Agent task card (HomePage) ----------------------------------------------
+    readonly property string agentTaskDefaultTitle: zh ? "正在处理任务" : "Working on task"
+    readonly property string agentTaskCompleted: zh ? "已完成" : "Completed"
+    readonly property string agentTaskRunning: zh ? "Agent 执行中" : "Agent running"
+    readonly property string agentTaskRunningShort: zh ? "执行中" : "Running"
+    readonly property string agentTaskDoneSummary: zh ? "任务已完成" : "Task completed"
+    readonly property string agentTaskRunningFallback: zh ? "Agent 正在后台处理任务…" : "Agent is working in the background…"
+    readonly property string agentTaskDoneBadge: zh ? "已完成" : "DONE"
+    readonly property string agentTaskWorkingBadge: zh ? "进行中" : "WORKING"
+
+    function agentTaskAllStepsDone(total) {
+        return zh ? ("已完成全部 " + total + " 个步骤") : ("Completed all " + total + " steps")
+    }
+
+    function agentTaskStepLine(idx, total, title) {
+        return zh ? ("步骤 " + idx + "/" + total + " · " + title)
+                  : ("Step " + idx + "/" + total + " · " + title)
+    }
+
+    // Task Stage page (VioLoop-Box-UI task-stage-view.js) ---------------------
+    readonly property string stageTitle: zh ? "任务进度" : "Task progress"
+    readonly property string stageFilterAll: zh ? "全部" : "All"
+    readonly property string stageFilterActive: zh ? "进行中" : "Active"
+    readonly property string stageFilterAttention: zh ? "待处理" : "To review"
+    readonly property string stageFilterFinished: zh ? "已完成" : "Done"
+    readonly property string stageStatusRunning: zh ? "执行中" : "Running"
+    readonly property string stageStatusDone: zh ? "已完成" : "Completed"
+    readonly property string stageStatusError: zh ? "失败" : "Failed"
+    readonly property string stageStatusApproval: zh ? "待确认" : "Needs approval"
+    readonly property string stageExpand: zh ? "展开" : "Expand"
+    readonly property string stageCollapse: zh ? "收起" : "Collapse"
+    readonly property string stageEmpty: zh ? "暂无任务" : "No tasks here"
+    readonly property string stageNoDetail: zh ? "暂无更多详情" : "No additional details yet"
+    readonly property string stageCurrentActivity: zh ? "当前操作" : "Current activity"
+    readonly property string stageFailedActivity: zh ? "失败的操作" : "Failed activity"
+    readonly property string stageResultsHeading: zh ? "执行结果" : "Results"
+    readonly property string stageStepsHeading: zh ? "步骤列表" : "Steps"
+    readonly property string stageOtherSteps: zh ? "其他步骤" : "Other steps"
+    readonly property string stageStepDone: zh ? "已完成" : "Completed"
+    readonly property string stageStepRunning: zh ? "执行中" : "Running"
+    readonly property string stageStepQueued: zh ? "待执行" : "Queued"
+    readonly property string stageStepFailed: zh ? "失败" : "Failed"
+    readonly property string stageStepSkipped: zh ? "已跳过" : "Skipped"
+    readonly property string stageStepsUnit: zh ? "步" : "steps"
+    readonly property string stageInProgressMeter: zh ? "执行中" : "In progress"
+
+    // Proactive ledger / commitment page (VioLoop-Box-UI proactive-ledger.js) -
+    readonly property string ledgerTitle: zh ? "主动事项台账" : "Proactive ledger"
+    readonly property string ledgerEmpty: zh ? "暂无主动事项记录。" : "No proactive items yet."
+    readonly property string ledgerLoading: zh ? "加载中…" : "Loading…"
+    readonly property string ledgerRefreshFailed: zh ? "刷新失败，正在重试…" : "Failed to refresh, retrying…"
+    readonly property string ledgerDefaultTitle: zh ? "主动建议" : "Suggestion"
+    readonly property string ledgerStatePreparing: zh ? "准备中" : "Preparing"
+    readonly property string ledgerStateReady: zh ? "已备好" : "Ready"
+    readonly property string ledgerStateCompleted: zh ? "已完成" : "Completed"
+    readonly property string ledgerStateConfirmed: zh ? "已确认" : "Confirmed"
+    readonly property string ledgerStateDismissed: zh ? "已忽略" : "Dismissed"
+    readonly property string ledgerStateStale: zh ? "已过期" : "Stale"
+    readonly property string ledgerStateUnknown: zh ? "状态未知" : "Status unavailable"
+    readonly property string ledgerSourceWeChat: zh ? "微信" : "WeChat"
+    readonly property string ledgerSourceFeishu: zh ? "飞书" : "Feishu"
+    readonly property string ledgerSourceEmail: zh ? "邮件" : "Email"
+    readonly property string ledgerSourceAgent: zh ? "助手" : "Agent"
+
+    function formatLedgerTime(ms) {
+        if (!ms || ms <= 0)
+            return ""
+        const d = new Date(ms)
+        const hh = d.getHours() < 10 ? ("0" + d.getHours()) : ("" + d.getHours())
+        const mm = d.getMinutes() < 10 ? ("0" + d.getMinutes()) : ("" + d.getMinutes())
+        if (zh)
+            return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hh + ":" + mm
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return months[d.getMonth()] + " " + d.getDate() + ", " + hh + ":" + mm
+    }
 
     // Developer menu ----------------------------------------------------------
     readonly property string devMenuTitle: zh ? "开发者入口" : "Developer Menu"

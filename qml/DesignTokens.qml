@@ -106,6 +106,28 @@ QtObject {
         readonly property color devicePillTop: "#4D1A1A1A"
         readonly property color devicePillBottom: "#660D0D0D"
         readonly property color arcGlowBackground: "#05090B"
+
+        // VioLoop-Box-UI dark device-appearance palette (shared by TaskStagePage
+        // and CommitmentPage — mirrors ui/helpers/device-appearance.css).
+        readonly property color stageSurface: "#090D0E"
+        readonly property color stagePanel: "#101718"
+        readonly property color stageCard: "#0B1012"
+        readonly property color stagePaper: "#F0F3F1"
+        readonly property color stageMuted: "#ADB9BE"
+        readonly property color stageRule: "#2D3738"
+        readonly property color stageWorking: "#7AD7E8"
+        readonly property color stageReady: "#95DECA"
+        readonly property color stageAttention: "#E7BD7D"
+        readonly property color stageError: "#EFA38E"
+        readonly property color stageSourceBg: "#0D212A"
+        readonly property color stageSourceText: "#77CDDF"
+        readonly property color stageChipWorking: "#11262C"
+        readonly property color stageChipReady: "#102721"
+        readonly property color stageChipAttention: "#282218"
+        readonly property color stageChipError: "#2C211A"
+        readonly property color stageChipMuted: "#1B2022"
+        readonly property color stagePayloadStart: "#12262A"
+        readonly property color stagePayloadEnd: "#101A1C"
     }
 
     // Spacing ----------------------------------------------------------------

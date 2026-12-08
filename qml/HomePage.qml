@@ -33,9 +33,10 @@ Item {
     // Unattended screenshot preview flag (EDGE_KIOSK_WALL_CALL=1); cleared on
     // user tap so interactive clicks always drive real VoiceCallStore calls.
     property bool wallCallPreview: initialMascotFullscreen && initialWallCallActive
-    // Brief notice shown under the wall phone when the user hangs up while an
-    // Agent task is still running in the background.
-    property string hangupNoticeText: ""
+    // Brief notice flag shown under the wall phone when the user hangs up
+    // while an Agent task is still running in the background (text is resolved
+    // reactively via i18n.homeHangupNotice so live locale switches update it).
+    property bool hangupNoticeActive: false
     // Continuous 0 (home slot) -> 1 (full-screen) transition driver.
     property real fullscreenProgress: initialMascotFullscreen ? 1.0 : 0.0
     // True throughout the opening/closing flight so the View3D keeps a fixed
@@ -310,12 +311,21 @@ Item {
         id: hangupNoticeTimer
         interval: 2800
         repeat: false
-        onTriggered: root.hangupNoticeText = ""
+        onTriggered: root.hangupNoticeActive = false
+    }
+
+    function openTaskStage(sessionId) {
+        taskSessionStore.selectedSessionId = sessionId || ""
+        nav.push("TaskStagePage.qml")
+    }
+
+    function openCommitmentLedger() {
+        nav.push("CommitmentPage.qml")
     }
 
     function exitMascotFullscreen() {
         root.wallCallPreview = false
-        root.hangupNoticeText = ""
+        root.hangupNoticeActive = false
         hangupNoticeTimer.stop()
         mascot.clear(Mascot.LocalCall)
         voiceCall.stopCall()
@@ -335,10 +345,10 @@ Item {
             && (voiceCall.phase === "working" || taskSessionStore.busy)
         voiceCall.toggleCall()
         if (hangingUpDuringWork) {
-            root.hangupNoticeText = "已挂断，任务继续在后台执行"
+            root.hangupNoticeActive = true
             hangupNoticeTimer.restart()
         } else {
-            root.hangupNoticeText = ""
+            root.hangupNoticeActive = false
             hangupNoticeTimer.stop()
         }
     }
@@ -466,7 +476,96 @@ Item {
                 }
             }
 
-            Item { width: 1; height: 36 }
+            Item { width: 1; height: 22 }
+
+            // Quick navigation pills styled after VioLoop-Box-UI: Task Stage
+            // (always reachable) and Proactive Ledger (gated by /todo/status).
+            Row {
+                id: quickNavRow
+                spacing: 16
+
+                Rectangle {
+                    height: 48
+                    width: tasksEntryRow.implicitWidth + 32
+                    radius: 24
+                    color: theme.colors.stagePanel
+                    border.width: 1
+                    border.color: taskSessionStore.busy ? theme.colors.stageWorking : theme.colors.stageRule
+
+                    Row {
+                        id: tasksEntryRow
+                        anchors.centerIn: parent
+                        spacing: 10
+
+                        Rectangle {
+                            visible: taskSessionStore.busy
+                            width: 10
+                            height: 10
+                            radius: 5
+                            color: theme.colors.stageWorking
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                            text: agentTaskModel.count > 0
+                                ? (i18n.homeTasksEntry + " · " + agentTaskModel.count)
+                                : i18n.homeTasksEntry
+                            color: theme.colors.stagePaper
+                            font: theme.type.labelLarge
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                            text: "›"
+                            color: theme.colors.stageMuted
+                            font: theme.type.titleLarge
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.openTaskStage("")
+                    }
+                }
+
+                Rectangle {
+                    visible: commitmentStore.enabled
+                    height: 48
+                    width: ledgerEntryRow.implicitWidth + 32
+                    radius: 24
+                    color: theme.colors.stagePanel
+                    border.width: 1
+                    border.color: theme.colors.stageRule
+
+                    Row {
+                        id: ledgerEntryRow
+                        anchors.centerIn: parent
+                        spacing: 10
+
+                        Text {
+                            text: i18n.homeLedgerEntry
+                            color: theme.colors.stagePaper
+                            font: theme.type.labelLarge
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                            text: "›"
+                            color: theme.colors.stageMuted
+                            font: theme.type.titleLarge
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.openCommitmentLedger()
+                    }
+                }
+            }
+
+            Item { width: 1; height: 24 }
 
             // Active / recently completed Agent task cards appear prominently
             // above the static artwork carousel so users returning to HomePage
@@ -490,7 +589,7 @@ Item {
                         currentStepDetail: model.currentStepDetail
                         isBusy: model.isBusy
                         animateActive: root.visible && !root.mascotFullscreen
-                        onClicked: root.enterMascotFullscreen()
+                        onClicked: root.openTaskStage(model.sessionId)
                     }
                 }
             }
@@ -799,8 +898,8 @@ Item {
             readonly property string noticeText: voiceCall.errorText.length > 0
                                                  ? voiceCall.errorText
                                                  : (voiceCall.stalled
-                                                    ? "网络波动，正在重连…"
-                                                    : root.hangupNoticeText)
+                                                    ? i18n.homeReconnectNotice
+                                                    : (root.hangupNoticeActive ? i18n.homeHangupNotice : ""))
             visible: noticeText.length > 0 && root.wallPhoneVisible
             x: Math.min(root.width - width - 32,
                         Math.max(32, wallMotion.visualDockX + wallMotion.dockWidth * 0.5 - width * 0.5))
@@ -847,6 +946,59 @@ Item {
             id: fullscreenBackButton
             enabled: root.mascotFullscreen
             onClicked: root.exitMascotFullscreen()
+        }
+    }
+
+    // Edge-swipe shortcuts matching the retained product pages (right edge
+    // swipe-left -> TaskStagePage; bottom edge swipe-up -> CommitmentPage when
+    // enabled). DragHandler grabs only after an intentional drag past threshold
+    // so ordinary taps and feed scrolls in the edge bands are never swallowed.
+    Item {
+        id: rightEdgeSwipe
+        z: 2
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: root.topInset + root.mascotSlotSize + 24
+        anchors.bottom: parent.bottom
+        width: 56
+
+        DragHandler {
+            target: null
+            enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05
+            yAxis.enabled: false
+            dragThreshold: 24
+            onActiveChanged: {
+                if (!active) {
+                    const dx = centroid.position.x - centroid.pressPosition.x
+                    const dy = centroid.position.y - centroid.pressPosition.y
+                    if (dx < -48 && Math.abs(dx) > Math.abs(dy) * 1.4)
+                        root.openTaskStage("")
+                }
+            }
+        }
+    }
+
+    Item {
+        id: bottomEdgeSwipe
+        z: 2
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 56
+
+        DragHandler {
+            target: null
+            enabled: commitmentStore.enabled && !root.mascotFullscreen && root.fullscreenProgress < 0.05
+            xAxis.enabled: false
+            dragThreshold: 24
+            onActiveChanged: {
+                if (!active) {
+                    const dx = centroid.position.x - centroid.pressPosition.x
+                    const dy = centroid.position.y - centroid.pressPosition.y
+                    if (dy < -48 && Math.abs(dy) > Math.abs(dx) * 1.4)
+                        root.openCommitmentLedger()
+                }
+            }
         }
     }
 

@@ -47,6 +47,7 @@ public:
     Q_INVOKABLE void startCall();
     Q_INVOKABLE void stopCall();
     Q_INVOKABLE void toggleCall();
+    void setChinese(bool zh);
 
 public slots:
     void eventsConnected();
@@ -78,8 +79,16 @@ private:
     void clearSession();
     void setInputLevel(qreal level);
     void setPlaybackLevel(qreal level);
-    void setTransientError(const QString &message);
-    static QString formatError(int statusCode, const QString &reason);
+    void setTransientError(int statusCode, const QString &reason, bool isStopError = false);
+    void clearTransientError();
+    QString formatError(int statusCode, const QString &reason, bool isStopError = false) const;
+    QString loc(const char *zh, const char *en) const;
+
+    bool m_isZh = true;
+    bool m_hasLastError = false;
+    bool m_lastErrorIsStop = false;
+    int m_lastErrorStatus = 0;
+    QString m_lastErrorReason;
 
     QString m_phase;
     QString m_runId;
