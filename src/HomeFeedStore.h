@@ -15,12 +15,15 @@
 class HomeFeedStore : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString accountId READ accountId NOTIFY feedChanged)
     Q_PROPERTY(QVariantMap offer READ offer NOTIFY feedChanged)
     Q_PROPERTY(bool hasOffer READ hasOffer NOTIFY feedChanged)
     Q_PROPERTY(QVariantList drafts READ drafts NOTIFY feedChanged)
     Q_PROPERTY(QVariantMap topReadyDraft READ topReadyDraft NOTIFY feedChanged)
     Q_PROPERTY(bool hasReadyDraft READ hasReadyDraft NOTIFY feedChanged)
     Q_PROPERTY(QVariantList helperNotices READ helperNotices NOTIFY feedChanged)
+    Q_PROPERTY(QVariantMap nextSchedule READ nextSchedule NOTIFY feedChanged)
+    Q_PROPERTY(QVariantMap lastReadNotice READ lastReadNotice NOTIFY feedChanged)
     Q_PROPERTY(bool hasHelpers READ hasHelpers NOTIFY feedChanged)
     Q_PROPERTY(bool helperPresenceKnown READ helperPresenceKnown NOTIFY feedChanged)
     Q_PROPERTY(bool desktopConnected READ desktopConnected NOTIFY feedChanged)
@@ -41,12 +44,15 @@ public:
     static QString helperReadPath() { return QStringLiteral("/home/helper-notices/read"); }
     static QString chatHistoryPathFor(const QString &sessionId);
 
+    QString accountId() const { return m_accountId; }
     QVariantMap offer() const { return m_offer; }
     bool hasOffer() const { return !m_offer.isEmpty(); }
     QVariantList drafts() const { return m_drafts; }
     QVariantMap topReadyDraft() const { return m_topReadyDraft; }
     bool hasReadyDraft() const { return !m_topReadyDraft.isEmpty(); }
     QVariantList helperNotices() const { return m_helperNotices; }
+    QVariantMap nextSchedule() const { return m_nextSchedule; }
+    QVariantMap lastReadNotice() const { return m_lastReadNotice; }
     bool hasHelpers() const { return m_hasHelpers; }
     bool helperPresenceKnown() const { return m_helperPresenceKnown; }
     bool desktopConnected() const { return m_desktopConnected; }
@@ -96,6 +102,8 @@ private:
     QVariantList m_drafts;
     QVariantMap m_topReadyDraft;
     QVariantList m_helperNotices;
+    QVariantMap m_nextSchedule;
+    QVariantMap m_lastReadNotice;
     bool m_hasHelpers = false;
     bool m_helperPresenceKnown = false;
     bool m_desktopConnected = false;
@@ -110,6 +118,7 @@ private:
 
     QString m_noticeBusyId;
     QString m_noticeErrorId;
+    QVariantMap m_pendingReadNotice;
 
     QString m_activeChatId;
     QString m_activeChatPath;

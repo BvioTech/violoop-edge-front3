@@ -118,6 +118,14 @@ void HomeFeedStore::markHelperNoticeRead(const QString &id)
         return;
 
     m_noticeBusyId = cleanId;
+    m_pendingReadNotice.clear();
+    for (const QVariant &item : m_helperNotices) {
+        const QVariantMap map = item.toMap();
+        if (map.value(QStringLiteral("id")).toString() == cleanId) {
+            m_pendingReadNotice = map;
+            break;
+        }
+    }
     if (m_noticeErrorId == cleanId)
         m_noticeErrorId.clear();
     emit noticeActionChanged();
@@ -245,7 +253,9 @@ void HomeFeedStore::responseReceived(const QString &path, int statusCode, const 
         if (m_noticeBusyId.isEmpty())
             return;
         const QString targetId = m_noticeBusyId;
+        const QVariantMap pendingNotice = m_pendingReadNotice;
         m_noticeBusyId.clear();
+        m_pendingReadNotice.clear();
         QJsonParseError err;
         const QJsonDocument doc = QJsonDocument::fromJson(body.toUtf8(), &err);
         const QJsonObject obj = (err.error == QJsonParseError::NoError && doc.isObject())
@@ -255,12 +265,25 @@ void HomeFeedStore::responseReceived(const QString &path, int statusCode, const 
             ++m_feedVersion;
             m_noticeErrorId.clear();
             QVariantList remaining;
+            QVariantMap readNotice = pendingNotice;
             for (const QVariant &item : m_helperNotices) {
-                if (item.toMap().value(QStringLiteral("id")).toString() != targetId)
+                const QVariantMap map = item.toMap();
+                if (map.value(QStringLiteral("id")).toString() != targetId) {
                     remaining.append(item);
+                } else {
+                    readNotice = map;
+                }
             }
-            if (remaining != m_helperNotices) {
+            const bool listChanged = (remaining != m_helperNotices);
+            const qint64 readTs = readNotice.value(QStringLiteral("createdAtMs")).toLongLong();
+            const qint64 existingTs = m_lastReadNotice.value(QStringLiteral("createdAtMs")).toLongLong();
+            const bool shouldPromoteRead = !readNotice.isEmpty()
+                && (m_lastReadNotice.isEmpty() || readTs >= existingTs);
+            const bool lastReadChanged = shouldPromoteRead && (readNotice != m_lastReadNotice);
+            if (listChanged || lastReadChanged) {
                 m_helperNotices = std::move(remaining);
+                if (shouldPromoteRead)
+                    m_lastReadNotice = std::move(readNotice);
                 emit feedChanged();
             }
         } else {
@@ -333,6 +356,7 @@ void HomeFeedStore::requestFailed(const QString &path, const QString &errorStrin
             return;
         m_noticeErrorId = m_noticeBusyId;
         m_noticeBusyId.clear();
+        m_pendingReadNotice.clear();
         emit noticeActionChanged();
         return;
     }
@@ -368,6 +392,7 @@ void HomeFeedStore::handleAccountChanged(const QString &nextAccountId, bool clea
 
     const bool wasPending = offerActionPending();
     ++m_accountEpoch;
+    m_pendingReadNotice.clear();
     // Keep m_offerActionInFlight intact so no concurrent POST can race on the same endpoint;
     // incrementing m_accountEpoch hides the old spinner and discards its late reply.
     if (wasPending || !m_offerActionError.isEmpty()) {
@@ -376,21 +401,21 @@ void HomeFeedStore::handleAccountChanged(const QString &nextAccountId, bool clea
     }
 
     if (clearFeedNow) {
-        const bool hadFeed = !m_offer.isEmpty() || !m_drafts.isEmpty()
-            || !m_topReadyDraft.isEmpty() || !m_helperNotices.isEmpty()
-            || m_hasHelpers || m_helperPresenceKnown;
         m_offer.clear();
         m_drafts.clear();
         m_topReadyDraft.clear();
         m_helperNotices.clear();
+        m_nextSchedule.clear();
+        m_lastReadNotice.clear();
         m_hasHelpers = false;
         m_helperPresenceKnown = false;
-        if (hadFeed)
-            emit feedChanged();
+        emit feedChanged();
         if (!m_noticeErrorId.isEmpty()) {
             m_noticeErrorId.clear();
             emit noticeActionChanged();
         }
+    } else {
+        m_lastReadNotice.clear();
     }
 
     clearActiveChat();
@@ -414,6 +439,7 @@ void HomeFeedStore::requestFeed()
 
 void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
 {
+    const QString prevAccountId = m_accountId;
     if (obj.contains(QLatin1String("accountId"))) {
         const QString nextAccount = obj.value(QLatin1String("accountId")).toString().trimmed();
         if (m_hasAccountId && nextAccount != m_accountId) {
@@ -485,16 +511,11 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
         }
     }
 
-    QVariantList nextNotices;
-    const QJsonArray noticeArr = obj.value(QLatin1String("helperNotices")).toArray();
-    for (const QJsonValue &val : noticeArr) {
-        if (!val.isObject())
-            continue;
-        const QJsonObject n = val.toObject();
+    auto parseNoticeObject = [](const QJsonObject &n) -> QVariantMap {
         const QString id = n.value(QLatin1String("id")).toString().trimmed();
         const QString title = n.value(QLatin1String("title")).toString().trimmed();
         if (id.isEmpty() || title.isEmpty())
-            continue;
+            return QVariantMap();
         QVariantMap row;
         row.insert(QStringLiteral("id"), id);
         row.insert(QStringLiteral("helperId"), n.value(QLatin1String("helperId")).toString().trimmed());
@@ -502,10 +523,45 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
         row.insert(QStringLiteral("title"), title);
         row.insert(QStringLiteral("body"), n.value(QLatin1String("body")).toString().trimmed());
         row.insert(QStringLiteral("createdAtMs"), parseTimestampMs(n.value(QLatin1String("createdAt"))));
-        nextNotices.append(row);
+        return row;
+    };
+
+    QVariantList nextNotices;
+    const QJsonArray noticeArr = obj.value(QLatin1String("helperNotices")).toArray();
+    for (const QJsonValue &val : noticeArr) {
+        if (!val.isObject())
+            continue;
+        const QVariantMap row = parseNoticeObject(val.toObject());
+        if (!row.isEmpty())
+            nextNotices.append(row);
     }
 
     const bool signedOut = m_hasAccountId && m_accountId.isEmpty();
+
+    QVariantMap nextScheduleMap;
+    if (!signedOut && obj.value(QLatin1String("nextSchedule")).isObject()) {
+        const QJsonObject sched = obj.value(QLatin1String("nextSchedule")).toObject();
+        const QString schedTitle = sched.value(QLatin1String("title")).toString().trimmed();
+        const qint64 nextRunAtMs = parseTimestampMs(sched.value(QLatin1String("nextRunAt")));
+        if (!schedTitle.isEmpty() && nextRunAtMs > 0) {
+            nextScheduleMap.insert(QStringLiteral("id"), sched.value(QLatin1String("id")).toString().trimmed());
+            nextScheduleMap.insert(QStringLiteral("title"), schedTitle);
+            nextScheduleMap.insert(QStringLiteral("nextRunAtMs"), nextRunAtMs);
+        }
+    }
+
+    QVariantMap nextLastReadMap;
+    if (!signedOut) {
+        if (obj.contains(QLatin1String("lastReadNotice"))) {
+            if (obj.value(QLatin1String("lastReadNotice")).isObject())
+                nextLastReadMap = parseNoticeObject(obj.value(QLatin1String("lastReadNotice")).toObject());
+        } else if (nextNotices.isEmpty()) {
+            // Backward compatibility with older device backends that omit `lastReadNotice`:
+            // keep the current account's locally captured read notice until unread arrives.
+            nextLastReadMap = m_lastReadNotice;
+        }
+    }
+
     const QJsonValue hasHelpersVal = obj.value(QLatin1String("hasHelpers"));
     bool nextHelperPresenceKnown = false;
     bool nextHasHelpers = false;
@@ -521,9 +577,12 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
     const bool nextConnected = obj.value(QLatin1String("desktopConnected")).toBool(m_desktopConnected);
     const bool offerChanged = (nextOffer != m_offer);
     const bool changed = offerChanged
+        || (m_accountId != prevAccountId)
         || (nextDrafts != m_drafts)
         || (nextTopReady != m_topReadyDraft)
         || (nextNotices != m_helperNotices)
+        || (nextScheduleMap != m_nextSchedule)
+        || (nextLastReadMap != m_lastReadNotice)
         || (nextHasHelpers != m_hasHelpers)
         || (nextHelperPresenceKnown != m_helperPresenceKnown)
         || (nextConnected != m_desktopConnected);
@@ -541,6 +600,8 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
     m_drafts = std::move(nextDrafts);
     m_topReadyDraft = std::move(nextTopReady);
     m_helperNotices = std::move(nextNotices);
+    m_nextSchedule = std::move(nextScheduleMap);
+    m_lastReadNotice = std::move(nextLastReadMap);
     m_hasHelpers = nextHasHelpers;
     m_helperPresenceKnown = nextHelperPresenceKnown;
     m_desktopConnected = nextConnected;

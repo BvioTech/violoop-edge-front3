@@ -22,6 +22,9 @@ Item {
     property bool feedbackMenuOpen: false
     property bool helperSetupModalOpen: false
     property bool scheduleReaderOpen: false
+    property bool scheduleReaderReviewMode: false
+    property var scheduleReviewNoticeSnapshot: null
+    property string scheduleReviewAccountId: ""
     property bool homeStartedCall: false
     property bool callExistedBeforeFullscreen: false
     property string scheduleReaderNoticeId: ""
@@ -250,6 +253,16 @@ Item {
     readonly property bool showHelperSetup: root.activeHelperNotice === null
         && homeFeedStore.helperPresenceKnown
         && !homeFeedStore.hasHelpers
+    readonly property bool showScheduleStandby: root.activeHelperNotice === null
+        && !root.showHelperSetup
+        && homeFeedStore.helperPresenceKnown
+        && homeFeedStore.hasHelpers
+    readonly property var nextScheduleItem: (homeFeedStore.nextSchedule
+        && homeFeedStore.nextSchedule.title
+        && homeFeedStore.nextSchedule.nextRunAtMs >= root.now.getTime())
+        ? homeFeedStore.nextSchedule : null
+    readonly property var latestReadNoticeItem: (homeFeedStore.lastReadNotice && homeFeedStore.lastReadNotice.id)
+        ? homeFeedStore.lastReadNotice : null
     readonly property bool cardHighlighted: root.heroMode !== "invitation"
 
     readonly property string homeVoicePhaseLabel: {
@@ -287,10 +300,18 @@ Item {
             mascot.clear(Mascot.LocalCall)
     }
 
+    function closeScheduleReader() {
+        root.scheduleReaderOpen = false
+        root.scheduleReaderReviewMode = false
+        root.scheduleReaderNoticeId = ""
+        root.scheduleReviewNoticeSnapshot = null
+        root.scheduleReviewAccountId = ""
+    }
+
     function startHomeVoiceCall() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
-        root.scheduleReaderOpen = false
+        root.closeScheduleReader()
         root.hangupNoticeActive = false
         hangupNoticeTimer.stop()
         if (!voiceCall.active) {
@@ -302,7 +323,7 @@ Item {
     function toggleHomeWallCall() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
-        root.scheduleReaderOpen = false
+        root.closeScheduleReader()
         const wasActive = voiceCall.active
         const hangingUpDuringWork = wasActive
             && (voiceCall.phase === "working" || taskSessionStore.busy)
@@ -331,7 +352,7 @@ Item {
     function triggerPrimaryAction() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
-        root.scheduleReaderOpen = false
+        root.closeScheduleReader()
         if (root.heroMode === "offer") {
             if (root.offerAcceptBlocked)
                 return
@@ -384,7 +405,7 @@ Item {
     onMascotFullscreenChanged: {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
-        root.scheduleReaderOpen = false
+        root.closeScheduleReader()
         root.syncLocalCallMascot()
         fullscreenTransition.stop()
         if (!root.visible) {
@@ -417,8 +438,7 @@ Item {
         if (!visible) {
             root.feedbackMenuOpen = false
             root.helperSetupModalOpen = false
-            root.scheduleReaderOpen = false
-            root.scheduleReaderNoticeId = ""
+            root.closeScheduleReader()
             root.hangupNoticeActive = false
             hangupNoticeTimer.stop()
             homeFeedStore.clearActiveChat()
@@ -455,9 +475,12 @@ Item {
             root.feedbackMenuOpen = false
             if (!root.showHelperSetup)
                 root.helperSetupModalOpen = false
-            if (root.unreadNoticeCount === 0) {
-                root.scheduleReaderOpen = false
-                root.scheduleReaderNoticeId = ""
+            if (!root.scheduleReaderReviewMode && root.unreadNoticeCount === 0) {
+                root.closeScheduleReader()
+            } else if (root.scheduleReaderReviewMode
+                       && (homeFeedStore.accountId.length === 0
+                           || homeFeedStore.accountId !== root.scheduleReviewAccountId)) {
+                root.closeScheduleReader()
             }
         }
     }
@@ -509,7 +532,7 @@ Item {
     function openTaskStage(sessionId) {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
-        root.scheduleReaderOpen = false
+        root.closeScheduleReader()
         taskSessionStore.selectedSessionId = sessionId || ""
         nav.push("TaskStagePage.qml")
     }
@@ -517,7 +540,7 @@ Item {
     function openCommitmentLedger() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
-        root.scheduleReaderOpen = false
+        root.closeScheduleReader()
         nav.push("CommitmentPage.qml")
     }
 
@@ -1265,7 +1288,7 @@ Item {
             }
             }
 
-            // ── Zone 3: Fixed Bottom Footer Slot (Schedule Messages OR Setup Prompt) ──
+            // ── Zone 3: Fixed Bottom Footer Slot (Unread | Standby | Setup Prompt) ──
             Item {
                 id: bottomFooterSlot
                 anchors.left: parent.left
@@ -1273,7 +1296,9 @@ Item {
                 anchors.bottom: parent.bottom
                 height: helperSetupSection.visible
                         ? helperSetupSection.implicitHeight
-                        : (helperSection.visible ? helperSection.implicitHeight : 0)
+                        : (helperSection.visible
+                           ? helperSection.implicitHeight
+                           : (scheduleStandbySection.visible ? scheduleStandbySection.implicitHeight : 0))
 
                 // Unconfigured setup prompt when no helpers/schedules exist yet.
                 Column {
@@ -1566,7 +1591,183 @@ Item {
                                     return
                                 root.feedbackMenuOpen = false
                                 root.helperSetupModalOpen = false
+                                root.scheduleReaderReviewMode = false
+                                root.scheduleReviewNoticeSnapshot = null
                                 root.scheduleReaderNoticeId = helperSection.notice.id
+                                root.scheduleReaderOpen = true
+                            }
+                        }
+                    }
+                }
+
+                // Plan A standby placeholder when all schedule messages are read:
+                // shows next upcoming scheduled briefing + tap-to-review latest read notice,
+                // keeping the exact same bottom footprint so HomePage never feels empty.
+                Column {
+                    id: scheduleStandbySection
+                    visible: root.showScheduleStandby
+                    width: parent.width
+                    spacing: 0
+
+                    readonly property bool canReview: root.latestReadNoticeItem !== null
+                    readonly property string upcomingTimeText: root.nextScheduleItem
+                        ? i18n.formatUpcomingTime(root.nextScheduleItem.nextRunAtMs, root.now) : ""
+                    readonly property string headlineText: root.nextScheduleItem
+                        ? i18n.scheduleNextPrefix(root.nextScheduleItem.title)
+                        : i18n.scheduleStandbyTitle
+                    readonly property string sublineText: {
+                        if (!canReview)
+                            return i18n.scheduleStandbyHint
+                        const readTitle = root.latestReadNoticeItem.title || ""
+                        if (root.nextScheduleItem && readTitle === root.nextScheduleItem.title)
+                            return i18n.scheduleReviewHint
+                        return readTitle.length > 0 ? i18n.scheduleReviewNamed(readTitle) : i18n.scheduleReviewHint
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: "#2E3432"
+                    }
+
+                    Item {
+                        width: parent.width
+                        implicitHeight: standbySummaryCol.implicitHeight + 34
+                        height: implicitHeight
+                        opacity: (standbyStripArea.pressed && scheduleStandbySection.canReview) ? 0.72 : 1.0
+                        Behavior on opacity { NumberAnimation { duration: 100 } }
+
+                        Column {
+                            id: standbySummaryCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.topMargin: 24
+                            spacing: 14
+
+                            // Meta row: [• 日程消息] [已全部查看] ........ [明天 08:00]
+                            Item {
+                                width: parent.width
+                                height: 38
+
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 14
+
+                                    Rectangle {
+                                        width: 12
+                                        height: 12
+                                        radius: 6
+                                        color: "#5E8077"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+
+                                    Text {
+                                        text: i18n.helperMessageLabel
+                                        color: "#7EA89D"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 30
+                                        font.weight: Font.Medium
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+
+                                    Rectangle {
+                                        height: 36
+                                        width: caughtUpText.implicitWidth + 26
+                                        radius: 18
+                                        color: "#17211E"
+                                        border.width: 1
+                                        border.color: "#2B3B36"
+                                        anchors.verticalCenter: parent.verticalCenter
+
+                                        Text {
+                                            id: caughtUpText
+                                            anchors.centerIn: parent
+                                            text: i18n.scheduleAllCaughtUp
+                                            color: "#8DA39C"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 22
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    visible: scheduleStandbySection.upcomingTimeText.length > 0
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: scheduleStandbySection.upcomingTimeText
+                                    textFormat: Text.PlainText
+                                    color: "#8F9C97"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 28
+                                }
+                            }
+
+                            // Upcoming title + review hint + subtle chevron when reviewable
+                            Item {
+                                width: parent.width
+                                height: standbyTextStack.implicitHeight
+
+                                Column {
+                                    id: standbyTextStack
+                                    anchors.left: parent.left
+                                    anchors.right: standbyChevron.visible ? standbyChevron.left : parent.right
+                                    anchors.rightMargin: standbyChevron.visible ? 24 : 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    Text {
+                                        width: parent.width
+                                        text: scheduleStandbySection.headlineText
+                                        textFormat: Text.PlainText
+                                        color: "#C6D0CC"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 42
+                                        font.weight: Font.Medium
+                                        lineHeight: 1.2
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+
+                                    Text {
+                                        width: parent.width
+                                        text: scheduleStandbySection.sublineText
+                                        textFormat: Text.PlainText
+                                        color: "#788782"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 28
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+                                }
+
+                                Text {
+                                    id: standbyChevron
+                                    visible: scheduleStandbySection.canReview
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "›"
+                                    color: "#6D827C"
+                                    font.pixelSize: 44
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: standbyStripArea
+                            anchors.fill: parent
+                            enabled: scheduleStandbySection.canReview
+                            onClicked: {
+                                if (!root.latestReadNoticeItem)
+                                    return
+                                root.feedbackMenuOpen = false
+                                root.helperSetupModalOpen = false
+                                root.scheduleReviewNoticeSnapshot = root.latestReadNoticeItem
+                                root.scheduleReviewAccountId = homeFeedStore.accountId
+                                root.scheduleReaderNoticeId = root.latestReadNoticeItem.id
+                                root.scheduleReaderReviewMode = true
                                 root.scheduleReaderOpen = true
                             }
                         }
@@ -2225,14 +2426,14 @@ Item {
         z: 6
         anchors.fill: parent
         open: root.scheduleReaderOpen
-        notices: homeFeedStore.helperNotices || []
+        reviewMode: root.scheduleReaderReviewMode
+        notices: root.scheduleReaderReviewMode
+                 ? (root.scheduleReviewNoticeSnapshot ? [root.scheduleReviewNoticeSnapshot] : [])
+                 : (homeFeedStore.helperNotices || [])
         selectedNoticeId: root.scheduleReaderNoticeId
         busyNoticeId: homeFeedStore.noticeBusyId
         errorNoticeId: homeFeedStore.noticeErrorId
-        onClosed: {
-            root.scheduleReaderOpen = false
-            root.scheduleReaderNoticeId = ""
-        }
+        onClosed: root.closeScheduleReader()
         onNoticeSelected: function (noticeId) {
             root.scheduleReaderNoticeId = noticeId
         }

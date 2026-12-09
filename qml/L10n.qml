@@ -70,6 +70,19 @@ QtObject {
         : "Couldn’t mark this message as read. Try again."
     readonly property string scheduleBackHome: zh ? "返回首页" : "Home"
     readonly property string scheduleMarkReadNext: zh ? "知道了 · 下一条" : "Got it · Next"
+    readonly property string scheduleAllCaughtUp: zh ? "已全部查看" : "All caught up"
+    readonly property string scheduleStandbyTitle: zh ? "日程与小帮手运行中" : "Schedules & helpers active"
+    readonly property string scheduleReviewHint: zh ? "定时日程运行中 · 点击回看最近早报" : "Active · Tap to review latest"
+    readonly property string scheduleStandbyHint: zh ? "新消息将在触发后自动播报" : "New updates will appear here"
+    readonly property string scheduleReviewTag: zh ? "最近已读" : "Previously read"
+
+    function scheduleNextPrefix(title) {
+        return zh ? ("下次播报 · " + title) : ("Next · " + title)
+    }
+
+    function scheduleReviewNamed(title) {
+        return zh ? ("点击回看 · " + title) : ("Tap to review · " + title)
+    }
 
     function scheduleUnreadCount(count) {
         return zh ? (count + " 条未读") : (count + " unread")
@@ -112,6 +125,29 @@ QtObject {
                         && d.getDate() === now.getDate()
         if (sameDay)
             return homeToday + " " + hh + ":" + mm
+        if (zh)
+            return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hh + ":" + mm
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return months[d.getMonth()] + " " + d.getDate() + " " + hh + ":" + mm
+    }
+
+    function formatUpcomingTime(ms, nowDate) {
+        if (!ms || ms <= 0)
+            return ""
+        const d = new Date(ms)
+        const now = nowDate || new Date()
+        const hh = d.getHours() < 10 ? ("0" + d.getHours()) : ("" + d.getHours())
+        const mm = d.getMinutes() < 10 ? ("0" + d.getMinutes()) : ("" + d.getMinutes())
+        const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+        const targetStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+        const diffDays = Math.round((targetStart - dayStart) / 86400000)
+        if (diffDays === 0)
+            return (zh ? "今天 " : "Today ") + hh + ":" + mm
+        if (diffDays === 1)
+            return (zh ? "明天 " : "Tomorrow ") + hh + ":" + mm
+        if (zh && diffDays === 2)
+            return "后天 " + hh + ":" + mm
         if (zh)
             return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hh + ":" + mm
         const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",

@@ -160,10 +160,17 @@ private slots:
         HomeFeedStore store(60000);
         QSignalSpy getSpy(&store, &HomeFeedStore::getRequested);
         store.start();
-        // Seed initial account A feed and open an active proactive transcript.
+        // Seed initial account A feed with unread notice + upcoming schedule, then mark read.
         store.responseReceived(HomeFeedStore::feedPath(), 200, QString::fromUtf8(
-            "{\"accountId\":\"acc-A\",\"hasHelpers\":false,\"offer\":{\"id\":\"proactive:p1\",\"source\":\"device_proactive\","
-            "\"title\":\"旧账号建议\",\"status\":\"submitted\",\"sessionId\":\"p1\"}}"));
+            "{\"accountId\":\"acc-A\",\"hasHelpers\":true,\"offer\":{\"id\":\"proactive:p1\",\"source\":\"device_proactive\","
+            "\"title\":\"旧账号建议\",\"status\":\"submitted\",\"sessionId\":\"p1\"},"
+            "\"helperNotices\":[{\"id\":\"agenda_exec:e1\",\"title\":\"每日 AI 资讯早报\",\"body\":\"早报全文\",\"createdAt\":\"2026-12-09T08:00:00Z\"}],"
+            "\"nextSchedule\":{\"id\":\"ag1\",\"title\":\"每日 AI 资讯早报\",\"nextRunAt\":\"2026-12-10T00:00:00Z\"}}"));
+        store.markHelperNoticeRead(QStringLiteral("agenda_exec:e1"));
+        store.responseReceived(HomeFeedStore::helperReadPath(), 200, QStringLiteral("{\"ok\":true}"));
+        QVERIFY(store.helperNotices().isEmpty());
+        QCOMPARE(store.lastReadNotice().value(QStringLiteral("id")).toString(), QStringLiteral("agenda_exec:e1"));
+        QCOMPARE(store.nextSchedule().value(QStringLiteral("title")).toString(), QStringLiteral("每日 AI 资讯早报"));
         store.loadChatHistory(QStringLiteral("p1"));
         QCOMPARE(store.activeChatId(), QStringLiteral("p1"));
         QVERIFY(store.helperPresenceKnown());
@@ -174,6 +181,8 @@ private slots:
         store.eventReceived(QStringLiteral("auth:changed"), QStringLiteral("{\"accountId\":\"acc-B\"}"));
         QVERIFY(!store.hasOffer());
         QVERIFY(!store.helperPresenceKnown());
+        QVERIFY(store.nextSchedule().isEmpty());
+        QVERIFY(store.lastReadNotice().isEmpty());
         QVERIFY(store.activeChatId().isEmpty());
 
         // Stale acc-A /home/feed reply must be dropped and queued replacement dispatched.

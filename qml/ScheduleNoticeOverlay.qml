@@ -7,6 +7,7 @@ Rectangle {
     id: overlay
 
     property bool open: false
+    property bool reviewMode: false
     property var notices: []
     property string selectedNoticeId: ""
     property string busyNoticeId: ""
@@ -174,7 +175,7 @@ Rectangle {
             }
 
             Row {
-                visible: (overlay.notices ? overlay.notices.length : 0) > 1
+                visible: !overlay.reviewMode && (overlay.notices ? overlay.notices.length : 0) > 1
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 14
@@ -263,8 +264,10 @@ Rectangle {
 
                 Text {
                     id: metaLabel
-                    text: i18n.helperMessageLabel
-                    color: "#A2D9CD"
+                    text: overlay.reviewMode
+                          ? (i18n.helperMessageLabel + " · " + i18n.scheduleReviewTag)
+                          : i18n.helperMessageLabel
+                    color: overlay.reviewMode ? "#8DB5AA" : "#A2D9CD"
                     font.family: theme.fontFamily
                     font.pixelSize: 28
                     font.weight: Font.DemiBold
@@ -389,6 +392,8 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: 10
                 text: {
+                    if (overlay.reviewMode)
+                        return ""
                     if (overlay.failed)
                         return i18n.helperMarkReadFailed
                     const count = overlay.notices ? overlay.notices.length : 0
@@ -414,19 +419,25 @@ Rectangle {
                 height: 80
                 width: Math.max(220, markReadBtnText.implicitWidth + 84)
                 radius: 40
-                color: markReadBtnArea.pressed ? "#A6DBC9" : "#C4EEE3"
-                opacity: overlay.anyBusy ? 0.6 : 1.0
+                color: overlay.reviewMode
+                       ? (markReadBtnArea.pressed ? "#22322D" : "#182420")
+                       : (markReadBtnArea.pressed ? "#A6DBC9" : "#C4EEE3")
+                border.width: overlay.reviewMode ? 1.5 : 0
+                border.color: overlay.reviewMode ? "#45635B" : "transparent"
+                opacity: (!overlay.reviewMode && overlay.anyBusy) ? 0.6 : 1.0
 
                 Text {
                     id: markReadBtnText
                     anchors.centerIn: parent
                     text: {
+                        if (overlay.reviewMode)
+                            return i18n.scheduleBackHome
                         if (overlay.marking)
                             return i18n.helperMarkingRead
                         const count = overlay.notices ? overlay.notices.length : 0
                         return count > 1 ? i18n.scheduleMarkReadNext : i18n.helperMarkRead
                     }
-                    color: "#0D1614"
+                    color: overlay.reviewMode ? "#D8ECE5" : "#0D1614"
                     font.family: theme.fontFamily
                     font.pixelSize: 32
                     font.weight: Font.DemiBold
@@ -435,10 +446,13 @@ Rectangle {
                 MouseArea {
                     id: markReadBtnArea
                     anchors.fill: parent
-                    enabled: !overlay.anyBusy && overlay.currentNotice !== null
+                    enabled: overlay.reviewMode || (!overlay.anyBusy && overlay.currentNotice !== null)
                     onClicked: {
-                        if (overlay.currentNotice)
+                        if (overlay.reviewMode) {
+                            overlay.closed()
+                        } else if (overlay.currentNotice) {
                             overlay.markReadRequested(overlay.currentNotice.id)
+                        }
                     }
                 }
             }
