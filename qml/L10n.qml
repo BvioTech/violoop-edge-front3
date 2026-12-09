@@ -68,6 +68,18 @@ QtObject {
     readonly property string helperMarkReadFailed: zh
         ? "这条消息未能标记为已读，请重试。"
         : "Couldn’t mark this message as read. Try again."
+    readonly property string scheduleBackHome: zh ? "返回首页" : "Home"
+    readonly property string scheduleMarkReadNext: zh ? "知道了 · 下一条" : "Got it · Next"
+
+    function scheduleUnreadCount(count) {
+        return zh ? (count + " 条未读") : (count + " unread")
+    }
+
+    function scheduleMoreUnread(remaining, nextTitle) {
+        if (zh)
+            return nextTitle ? ("还有 " + remaining + " 条未读：" + nextTitle) : ("还有 " + remaining + " 条未读")
+        return nextTitle ? (remaining + " more: " + nextTitle) : (remaining + " more unread")
+    }
 
     function formatClockDateOnly(d) {
         const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",

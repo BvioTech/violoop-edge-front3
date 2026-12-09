@@ -2,16 +2,16 @@ import QtQuick
 import EdgeFrontQt.Core
 
 // Redesigned HomePage combining Plan 2 (Editorial Date Above + 148px Big Clock)
-// with UX-proportioned VioLoop-Box-UI 2 Proactive Card and Helper section:
-//  - Ultra-slim status bar in AppHeader (`topInset: 76`);
-//  - Upper Hero Stage (`320px`): editorial date row (`12月9日 | 周三`) above a
+// with a strictly non-scrollable single-screen 1080x1080 layout (Plan 1):
+//  - Ultra-slim status bar in AppHeader (`topInset`);
+//  - Upper Hero Stage (`304px`): editorial date row (`12月9日 | 周三`) above a
 //    crisp 148px clock on the left, live 3D MascotScene + wall-phone shortcut
 //    on the right;
-//  - Middle Recessed Glass Proactive Action Card (`56px` headline, `32px` body,
+//  - Middle Recessed Glass Proactive Action Card (`52px` headline, `30px` body,
 //    `78px` mint pill CTA + `台账 ›`);
-//  - Bottom Helper Section (`30px` label, `46px` headline, `82px` outline CTA):
-//    unread Helper Messages OR Figure-2 unconfigured helper setup prompt;
-//  - Below the fold (only if needed): secondary active agent tasks.
+//  - Bottom Schedule Messages Strip (`30px` label, `44px` headline, 1-line
+//    preview + `›` to open fullscreen `ScheduleNoticeOverlay`, OR unconfigured
+//    setup prompt). Zero vertical scrolling on HomePage.
 Item {
     id: root
 
@@ -21,9 +21,10 @@ Item {
     property bool hangupNoticeActive: false
     property bool feedbackMenuOpen: false
     property bool helperSetupModalOpen: false
+    property bool scheduleReaderOpen: false
     property bool homeStartedCall: false
     property bool callExistedBeforeFullscreen: false
-    property string expandedNoticeId: ""
+    property string scheduleReaderNoticeId: ""
     property string activeChatTitle: ""
 
     // Live wall clock for the Hero Clock (respects 12h / 24h setting).
@@ -64,17 +65,17 @@ Item {
     // wall-phone shortcut on the right, visually centered on the same axis
     // above the UX-proportioned proactive card.
     readonly property int homeGutter: 56
-    readonly property int heroStageHeight: 320
-    readonly property int mascotSlotSize: 312
+    readonly property int heroStageHeight: 304
+    readonly property int mascotSlotSize: 304
     readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 138
-    readonly property real mascotSlotRestY: root.topInset + 8
+    readonly property real mascotSlotRestY: root.topInset + 2
 
     // Smooth GPU 2D hero transform from the resting home slot to full screen.
     readonly property real heroStartScale: root.height > 0
                                            ? (root.mascotSlotSize / root.height) * (5.10 / 4.00)
                                            : 0.45
     readonly property real heroSlotCenterX: root.mascotSlotRestX + root.mascotSlotSize * 0.5
-    readonly property real heroSlotCenterY: (root.mascotSlotRestY - feed.contentY) + root.mascotSlotSize * 0.5 - 12.0
+    readonly property real heroSlotCenterY: root.mascotSlotRestY + root.mascotSlotSize * 0.5 - 12.0
     readonly property real heroFsCenterX: root.width * 0.5
     readonly property real heroFsCenterY: root.height * 0.5 - root.height * (69.8 / 1080.0)
     readonly property real heroStartTx: root.heroSlotCenterX - root.heroFsCenterX * root.heroStartScale
@@ -112,6 +113,7 @@ Item {
     }
 
     readonly property bool chatReaderOpen: homeFeedStore.activeChatId.length > 0
+    readonly property bool modalOverlayOpen: root.chatReaderOpen || root.helperSetupModalOpen || root.scheduleReaderOpen
     readonly property string offerStatus: root.liveOffer ? (root.liveOffer.status || "offer") : ""
     readonly property bool offerAcceptBlocked: root.heroMode === "offer"
         && (homeFeedStore.offerActionPending || root.offerStatus === "pending")
@@ -238,20 +240,12 @@ Item {
         || (homeFeedStore.drafts && homeFeedStore.drafts.length > 0)
         || homeFeedStore.desktopConnected
 
-    // Keep currently expanded helper notice pinned while the user reads it
-    // (matches VioLoop-Box-UI helper-messages.js:57).
+    // Top unread schedule/helper notice surfaced in the fixed bottom strip.
     readonly property var activeHelperNotice: {
         const list = homeFeedStore.helperNotices || []
-        if (list.length === 0)
-            return null
-        if (root.expandedNoticeId.length > 0) {
-            for (let i = 0; i < list.length; ++i) {
-                if (list[i].id === root.expandedNoticeId)
-                    return list[i]
-            }
-        }
-        return list[0]
+        return list.length > 0 ? list[0] : null
     }
+    readonly property int unreadNoticeCount: (homeFeedStore.helperNotices || []).length
 
     readonly property bool showHelperSetup: root.activeHelperNotice === null
         && homeFeedStore.helperPresenceKnown
@@ -296,6 +290,7 @@ Item {
     function startHomeVoiceCall() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
+        root.scheduleReaderOpen = false
         root.hangupNoticeActive = false
         hangupNoticeTimer.stop()
         if (!voiceCall.active) {
@@ -307,6 +302,7 @@ Item {
     function toggleHomeWallCall() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
+        root.scheduleReaderOpen = false
         const wasActive = voiceCall.active
         const hangingUpDuringWork = wasActive
             && (voiceCall.phase === "working" || taskSessionStore.busy)
@@ -335,6 +331,7 @@ Item {
     function triggerPrimaryAction() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
+        root.scheduleReaderOpen = false
         if (root.heroMode === "offer") {
             if (root.offerAcceptBlocked)
                 return
@@ -387,6 +384,7 @@ Item {
     onMascotFullscreenChanged: {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
+        root.scheduleReaderOpen = false
         root.syncLocalCallMascot()
         fullscreenTransition.stop()
         if (!root.visible) {
@@ -419,6 +417,8 @@ Item {
         if (!visible) {
             root.feedbackMenuOpen = false
             root.helperSetupModalOpen = false
+            root.scheduleReaderOpen = false
+            root.scheduleReaderNoticeId = ""
             root.hangupNoticeActive = false
             hangupNoticeTimer.stop()
             homeFeedStore.clearActiveChat()
@@ -455,8 +455,10 @@ Item {
             root.feedbackMenuOpen = false
             if (!root.showHelperSetup)
                 root.helperSetupModalOpen = false
-            if (root.expandedNoticeId.length > 0 && root.activeHelperNotice === null)
-                root.expandedNoticeId = ""
+            if (root.unreadNoticeCount === 0) {
+                root.scheduleReaderOpen = false
+                root.scheduleReaderNoticeId = ""
+            }
         }
     }
 
@@ -507,6 +509,7 @@ Item {
     function openTaskStage(sessionId) {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
+        root.scheduleReaderOpen = false
         taskSessionStore.selectedSessionId = sessionId || ""
         nav.push("TaskStagePage.qml")
     }
@@ -514,6 +517,7 @@ Item {
     function openCommitmentLedger() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
+        root.scheduleReaderOpen = false
         nav.push("CommitmentPage.qml")
     }
 
@@ -612,8 +616,8 @@ Item {
         }
     }
 
-    // Scrollable home feed below AppHeader ------------------------------------
-    Flickable {
+    // Fixed non-scrollable single-screen home container below AppHeader -------
+    Item {
         id: feed
         anchors.left: parent.left
         anchors.right: parent.right
@@ -622,12 +626,8 @@ Item {
         anchors.bottom: parent.bottom
         opacity: root.homeUiOpacity
         visible: root.homeUiOpacity > 0.001
-        enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05
-                 && homeFeedStore.activeChatId.length === 0 && !root.helperSetupModalOpen
+        enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05 && !root.modalOverlayOpen
         clip: true
-        contentWidth: width
-        contentHeight: Math.max(height, feedColumn.implicitHeight + 48)
-        boundsBehavior: Flickable.StopAtBounds
         transform: [
             Scale {
                 origin.x: feed.width * 0.5
@@ -640,16 +640,19 @@ Item {
             }
         ]
 
-        Column {
+        Item {
             id: feedColumn
-            x: root.homeGutter
-            width: feed.width - root.homeGutter * 2
-            spacing: 0
+            anchors.fill: parent
+            anchors.leftMargin: root.homeGutter
+            anchors.rightMargin: root.homeGutter
+            anchors.bottomMargin: 32
 
-            // ── Section 1: Upper Hero Stage (Date + 148px Clock | 3D Vio + Wall Phone) ──
+            // ── Zone 1: Upper Hero Stage (Date + 148px Clock | 3D Vio + Wall Phone) ──
             Item {
                 id: clockHeroStage
-                width: parent.width
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
                 height: root.heroStageHeight
 
                 // Left (Plan 2): subtle editorial date row above a crisp 148px clock
@@ -814,47 +817,58 @@ Item {
                 }
             }
 
-            // ── Section 2: Recessed Glass Proactive Action Card ──────────────
+            // ── Zone 2: Recessed Glass Proactive Action Card (centered cleanly between Hero & Footer) ──
             Item {
-                id: proactiveHero
-                width: parent.width
-                height: proactiveCard.implicitHeight + 34
+                id: proactiveBand
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: clockHeroStage.bottom
+                anchors.bottom: bottomFooterSlot.top
                 z: 5
 
-                Rectangle {
-                    id: proactiveCard
-                    width: parent.width
-                    implicitHeight: proactiveCardCol.implicitHeight + 66
-                    height: implicitHeight
-                    radius: 32
-                    border.width: 1
-                    border.color: root.cardHighlighted ? "#488274" : "#385049"
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: root.cardHighlighted ? "#1C2E29" : "#182320" }
-                        GradientStop { position: 1.0; color: root.cardHighlighted ? "#111B18" : "#111816" }
-                    }
+                Item {
+                    id: proactiveHero
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: proactiveCard.height
 
-                    // Subtle top glass rim highlight for clear card elevation on pure black.
                     Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: 28
-                        anchors.rightMargin: 28
-                        anchors.top: parent.top
-                        anchors.topMargin: 1
-                        height: 1
-                        color: root.cardHighlighted ? "#3381D8D7" : "#24FFFFFF"
-                    }
+                        id: proactiveCard
+                        width: parent.width
+                        implicitHeight: proactiveCardCol.implicitHeight + 60
+                        height: proactiveBand.height > 120
+                                ? Math.min(proactiveBand.height - 12, implicitHeight)
+                                : implicitHeight
+                        radius: 32
+                        border.width: 1
+                        border.color: root.cardHighlighted ? "#488274" : "#385049"
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: root.cardHighlighted ? "#1C2E29" : "#182320" }
+                            GradientStop { position: 1.0; color: root.cardHighlighted ? "#111B18" : "#111816" }
+                        }
 
-                    Column {
-                        id: proactiveCardCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.leftMargin: 38
-                        anchors.rightMargin: 38
-                        anchors.topMargin: 32
-                        spacing: 22
+                        // Subtle top glass rim highlight for clear card elevation on pure black.
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 28
+                            anchors.rightMargin: 28
+                            anchors.top: parent.top
+                            anchors.topMargin: 1
+                            height: 1
+                            color: root.cardHighlighted ? "#3381D8D7" : "#24FFFFFF"
+                        }
+
+                        Column {
+                            id: proactiveCardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 38
+                            anchors.rightMargin: 38
+                            anchors.topMargin: 30
+                            spacing: 20
 
                         // Top header strip inside card: [SignalGlyph + label] ...... [台账 ›]
                         Item {
@@ -965,12 +979,13 @@ Item {
 
                                 // Headline (`确认下周排期`)
                                 Text {
+                                    id: heroTitleText
                                     width: parent.width
                                     text: root.heroTitle
                                     textFormat: Text.PlainText
                                     color: "#F4F5F2"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 56
+                                    font.pixelSize: 52
                                     font.weight: Font.DemiBold
                                     lineHeight: 1.22
                                     wrapMode: Text.WordWrap
@@ -979,6 +994,9 @@ Item {
                                 }
 
                                 // Body copy (`讨论里提了三个时间。要我起草一条消息确认吗？`)
+                                // Dynamically cap offer lines to the exact remaining height inside
+                                // `proactiveBand` so long 2-line titles + offers never spill into
+                                // the clock hero or bottom schedule strip.
                                 Text {
                                     visible: root.heroBody.length > 0
                                     width: parent.width
@@ -988,10 +1006,14 @@ Item {
                                            ? theme.colors.stageError
                                            : "#C2CCC9"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 32
-                                    lineHeight: 1.46
+                                    font.pixelSize: 30
+                                    lineHeight: 1.42
                                     wrapMode: Text.WordWrap
-                                    maximumLineCount: root.heroMode === "offer" ? 4 : 2
+                                    maximumLineCount: {
+                                        const avail = proactiveBand.height - 158 - heroTitleText.implicitHeight
+                                        const cap = root.heroMode === "offer" ? 4 : 2
+                                        return Math.max(1, Math.min(cap, Math.floor(avail / 44)))
+                                    }
                                     elide: Text.ElideRight
                                 }
 
@@ -1151,13 +1173,11 @@ Item {
                                 }
                             }
 
-                            // Inline popover for feedback options (`与我相关` / `与我无关`).
-                            // Opens upward by default, flipping downward if scrolled near
-                            // the clipped top of the feed viewport so no option is hidden.
-                            Rectangle {
-                                id: feedbackPopover
-                                readonly property bool openAbove:
-                                    (proactiveHero.y + 94 - feed.contentY) >= (implicitHeight + 16)
+                                // Inline popover for feedback options (`与我相关` / `与我无关`).
+                                Rectangle {
+                                    id: feedbackPopover
+                                    readonly property bool openAbove:
+                                        (proactiveBand.y + proactiveHero.y + 94) >= (implicitHeight + 16)
                                 visible: root.feedbackMenuOpen && root.offerAwaitingChoice
                                 anchors.right: parent.right
                                 y: openAbove
@@ -1243,166 +1263,48 @@ Item {
                     }
                 }
             }
-
-            // ── Section 2b: Unconfigured Helper Setup Prompt (Figure 2) ──────
-            // Shown at the foot of screen 1 when the account has no helpers yet.
-            Column {
-                id: helperSetupSection
-                visible: root.showHelperSetup
-                width: parent.width
-                spacing: 0
-
-                Rectangle {
-                    width: parent.width
-                    height: 1
-                    color: "#2E3432"
-                }
-
-                Item {
-                    width: parent.width
-                    implicitHeight: helperSetupInner.implicitHeight + 60
-                    height: implicitHeight
-
-                    Column {
-                        id: helperSetupInner
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 18
-
-                        Row {
-                            spacing: 14
-
-                            Rectangle {
-                                width: 12
-                                height: 12
-                                radius: 6
-                                color: "#A2D9CD"
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            Text {
-                                text: i18n.helperMessageLabel
-                                color: "#A2D9CD"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 30
-                                font.weight: Font.Medium
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-
-                        Item {
-                            width: parent.width
-                            height: Math.max(82, helperSetupText.implicitHeight)
-
-                            Text {
-                                id: helperSetupText
-                                anchors.left: parent.left
-                                anchors.right: helperSetupBtn.left
-                                anchors.rightMargin: 28
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: i18n.helperSetupCopy
-                                textFormat: Text.PlainText
-                                color: "#F0F2EF"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 46
-                                font.weight: Font.DemiBold
-                                lineHeight: 1.3
-                                wrapMode: Text.WordWrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                            }
-
-                            Rectangle {
-                                id: helperSetupBtn
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: helperSetupBtnRow.implicitWidth + 68
-                                height: 82
-                                radius: 18
-                                color: helperSetupArea.pressed ? "#182924" : "transparent"
-                                border.width: 1.5
-                                border.color: "#445E57"
-
-                                Row {
-                                    id: helperSetupBtnRow
-                                    anchors.centerIn: parent
-                                    spacing: 14
-
-                                    Text {
-                                        text: i18n.helperSetupCta
-                                        color: "#D0EBE2"
-                                        font.family: theme.fontFamily
-                                        font.pixelSize: 30
-                                        font.weight: Font.Medium
-                                        anchors.verticalCenter: parent.verticalCenter
-                                    }
-
-                                    Text {
-                                        text: "›"
-                                        color: "#D0EBE2"
-                                        font.pixelSize: 34
-                                        anchors.verticalCenter: parent.verticalCenter
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: helperSetupArea
-                                    anchors.fill: parent
-                                    anchors.margins: -8
-                                    onClicked: root.helperSetupModalOpen = true
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
-            // ── Section 2: Helper Messages (`.feed-helper-messages`) ─────────
-            // Peeks into the bottom of screen 1 right beneath a `#2E3432` line,
-            // matching UX typography ("• 日程消息 产品动态  今天 09:00").
-            Column {
-                id: helperSection
-                visible: root.activeHelperNotice !== null
-                width: parent.width
-                spacing: 0
+            // ── Zone 3: Fixed Bottom Footer Slot (Schedule Messages OR Setup Prompt) ──
+            Item {
+                id: bottomFooterSlot
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: helperSetupSection.visible
+                        ? helperSetupSection.implicitHeight
+                        : (helperSection.visible ? helperSection.implicitHeight : 0)
 
-                readonly property var notice: root.activeHelperNotice
-                readonly property bool expanded: notice !== null && root.expandedNoticeId === notice.id
-                readonly property bool marking: notice !== null && homeFeedStore.noticeBusyId === notice.id
-                readonly property bool failed: notice !== null && homeFeedStore.noticeErrorId === notice.id
-
-                Rectangle {
+                // Unconfigured setup prompt when no helpers/schedules exist yet.
+                Column {
+                    id: helperSetupSection
+                    visible: root.showHelperSetup
                     width: parent.width
-                    height: 1
-                    color: "#2E3432"
-                }
+                    spacing: 0
 
-                Item {
-                    width: parent.width
-                    implicitHeight: helperSummaryCol.implicitHeight + 60
-                    height: implicitHeight
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: "#2E3432"
+                    }
 
-                    Column {
-                        id: helperSummaryCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 18
+                    Item {
+                        width: parent.width
+                        implicitHeight: helperSetupInner.implicitHeight + 44
+                        height: implicitHeight
 
-                        // Meta row: [• 日程消息] [产品动态] ...... [今天 09:00]
-                        Item {
-                            id: helperMetaRow
-                            width: parent.width
-                            height: 38
+                        Column {
+                            id: helperSetupInner
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.topMargin: 26
+                            spacing: 16
 
                             Row {
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
                                 spacing: 14
 
                                 Rectangle {
-                                    id: helperMetaDot
                                     width: 12
                                     height: 12
                                     radius: 6
@@ -1411,7 +1313,6 @@ Item {
                                 }
 
                                 Text {
-                                    id: helperMetaLabel
                                     text: i18n.helperMessageLabel
                                     color: "#A2D9CD"
                                     font.family: theme.fontFamily
@@ -1419,179 +1320,256 @@ Item {
                                     font.weight: Font.Medium
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
+                            }
+
+                            Item {
+                                width: parent.width
+                                height: Math.max(82, helperSetupText.implicitHeight)
 
                                 Text {
-                                    visible: helperSection.notice && helperSection.notice.source.length > 0
-                                    width: Math.min(implicitWidth,
-                                                    Math.max(0, helperMetaRow.width
-                                                             - helperMetaTime.implicitWidth
-                                                             - helperMetaDot.width
-                                                             - helperMetaLabel.implicitWidth - 52))
-                                    text: helperSection.notice ? helperSection.notice.source : ""
-                                    textFormat: Text.PlainText
-                                    color: "#B5C1BB"
-                                    font.family: theme.fontFamily
-                                    font.pixelSize: 30
-                                    elide: Text.ElideRight
-                                    maximumLineCount: 1
+                                    id: helperSetupText
+                                    anchors.left: parent.left
+                                    anchors.right: helperSetupBtn.left
+                                    anchors.rightMargin: 28
                                     anchors.verticalCenter: parent.verticalCenter
+                                    text: i18n.helperSetupCopy
+                                    textFormat: Text.PlainText
+                                    color: "#F0F2EF"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 44
+                                    font.weight: Font.DemiBold
+                                    lineHeight: 1.25
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+
+                                Rectangle {
+                                    id: helperSetupBtn
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: helperSetupBtnRow.implicitWidth + 68
+                                    height: 82
+                                    radius: 18
+                                    color: helperSetupArea.pressed ? "#182924" : "transparent"
+                                    border.width: 1.5
+                                    border.color: "#445E57"
+
+                                    Row {
+                                        id: helperSetupBtnRow
+                                        anchors.centerIn: parent
+                                        spacing: 14
+
+                                        Text {
+                                            text: i18n.helperSetupCta
+                                            color: "#D0EBE2"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 30
+                                            font.weight: Font.Medium
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+
+                                        Text {
+                                            text: "›"
+                                            color: "#D0EBE2"
+                                            font.pixelSize: 34
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: helperSetupArea
+                                        anchors.fill: parent
+                                        anchors.margins: -8
+                                        onClicked: root.helperSetupModalOpen = true
+                                    }
                                 }
                             }
-
-                            Text {
-                                id: helperMetaTime
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: helperSection.notice ? i18n.formatHomeTime(helperSection.notice.createdAtMs) : ""
-                                color: "#9EA7A2"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 28
-                            }
-                        }
-
-                        // Title row: [纸舟笔记支持 Markdown 导出了] ......... [⌄]
-                        Item {
-                            width: parent.width
-                            height: Math.max(54, helperTitleText.implicitHeight)
-
-                            Text {
-                                id: helperTitleText
-                                anchors.left: parent.left
-                                anchors.right: helperChevron.left
-                                anchors.rightMargin: 20
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: helperSection.notice ? helperSection.notice.title : ""
-                                textFormat: Text.PlainText
-                                color: "#F0F2EF"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 46
-                                font.weight: Font.DemiBold
-                                lineHeight: 1.3
-                                wrapMode: Text.WordWrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                id: helperChevron
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: helperSection.expanded ? "⌃" : "⌄"
-                                color: "#A4B7B0"
-                                font.pixelSize: 34
-                            }
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            if (!helperSection.notice)
-                                return
-                            root.expandedNoticeId = helperSection.expanded ? "" : helperSection.notice.id
                         }
                     }
                 }
 
-                // Expandable detail panel with body + "知道了" mark-read button
+                // Compact single-screen Schedule Messages summary strip.
+                // Tapping opens fullscreen `ScheduleNoticeOverlay` (no inline scroll).
                 Column {
-                    visible: helperSection.expanded && helperSection.notice !== null
+                    id: helperSection
+                    visible: root.activeHelperNotice !== null
                     width: parent.width
-                    spacing: 16
-                    bottomPadding: 28
+                    spacing: 0
 
-                    Text {
-                        visible: helperSection.notice && helperSection.notice.body.length > 0
-                        width: parent.width
-                        text: helperSection.notice ? helperSection.notice.body : ""
-                        textFormat: Text.PlainText
-                        color: "#C2CCC8"
-                        font.family: theme.fontFamily
-                        font.pixelSize: 32
-                        lineHeight: 1.5
-                        wrapMode: Text.WordWrap
+                    readonly property var notice: root.activeHelperNotice
+                    readonly property string bodyPreviewText: {
+                        if (!notice || !notice.body)
+                            return ""
+                        return String(notice.body).replace(/\s+/g, " ").trim()
                     }
 
-                    Row {
-                        spacing: 22
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: "#2E3432"
+                    }
 
-                        Rectangle {
-                            height: 58
-                            width: markReadLabel.implicitWidth + 34
-                            radius: 10
-                            color: markReadArea.pressed ? "#182924" : "transparent"
-                            opacity: helperSection.marking ? 0.6 : 1.0
+                    Item {
+                        width: parent.width
+                        implicitHeight: helperSummaryCol.implicitHeight + 34
+                        height: implicitHeight
+                        opacity: helperStripArea.pressed ? 0.72 : 1.0
+                        Behavior on opacity { NumberAnimation { duration: 100 } }
 
-                            Text {
-                                id: markReadLabel
-                                anchors.centerIn: parent
-                                text: helperSection.marking ? i18n.helperMarkingRead : i18n.helperMarkRead
-                                color: "#A8DDCF"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 28
-                                font.weight: Font.Medium
+                        Column {
+                            id: helperSummaryCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.topMargin: 24
+                            spacing: 14
+
+                            // Meta row: [• 日程消息] [source] [N 条未读] ...... [今天 16:00]
+                            Item {
+                                id: helperMetaRow
+                                width: parent.width
+                                height: 38
+
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 14
+
+                                    Rectangle {
+                                        id: helperMetaDot
+                                        width: 12
+                                        height: 12
+                                        radius: 6
+                                        color: "#A2D9CD"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+
+                                    Text {
+                                        id: helperMetaLabel
+                                        text: i18n.helperMessageLabel
+                                        color: "#A2D9CD"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 30
+                                        font.weight: Font.Medium
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+
+                                    Rectangle {
+                                        id: unreadCountPill
+                                        visible: root.unreadNoticeCount > 1
+                                        height: 36
+                                        width: unreadCountText.implicitWidth + 26
+                                        radius: 18
+                                        color: "#24A2D9CD"
+                                        border.width: 1
+                                        border.color: "#4DA2D9CD"
+                                        anchors.verticalCenter: parent.verticalCenter
+
+                                        Text {
+                                            id: unreadCountText
+                                            anchors.centerIn: parent
+                                            text: i18n.scheduleUnreadCount(root.unreadNoticeCount)
+                                            color: "#BEECE0"
+                                            font.family: theme.fontFamily
+                                            font.pixelSize: 22
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: helperSection.notice && (helperSection.notice.source || "").length > 0
+                                        width: Math.min(implicitWidth,
+                                                        Math.max(0, helperMetaRow.width
+                                                                 - helperMetaTime.implicitWidth
+                                                                 - helperMetaDot.width
+                                                                 - helperMetaLabel.implicitWidth
+                                                                 - (unreadCountPill.visible ? (unreadCountPill.width + 14) : 0)
+                                                                 - 56))
+                                        text: helperSection.notice ? helperSection.notice.source : ""
+                                        textFormat: Text.PlainText
+                                        color: "#B5C1BB"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 28
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                Text {
+                                    id: helperMetaTime
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: helperSection.notice ? i18n.formatHomeTime(helperSection.notice.createdAtMs) : ""
+                                    color: "#9EA7A2"
+                                    font.family: theme.fontFamily
+                                    font.pixelSize: 28
+                                }
                             }
 
-                            MouseArea {
-                                id: markReadArea
-                                anchors.fill: parent
-                                enabled: !helperSection.marking
-                                onClicked: {
-                                    if (helperSection.notice)
-                                        homeFeedStore.markHelperNoticeRead(helperSection.notice.id)
+                            // Headline + 1-line teaser + right chevron `›` (fullscreen affordance)
+                            Item {
+                                width: parent.width
+                                height: helperTextStack.implicitHeight
+
+                                Column {
+                                    id: helperTextStack
+                                    anchors.left: parent.left
+                                    anchors.right: helperChevron.left
+                                    anchors.rightMargin: 24
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    Text {
+                                        width: parent.width
+                                        text: helperSection.notice ? helperSection.notice.title : ""
+                                        textFormat: Text.PlainText
+                                        color: "#F0F2EF"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 44
+                                        font.weight: Font.DemiBold
+                                        lineHeight: 1.2
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+
+                                    Text {
+                                        visible: helperSection.bodyPreviewText.length > 0
+                                        width: parent.width
+                                        text: helperSection.bodyPreviewText
+                                        textFormat: Text.PlainText
+                                        color: "#8E9C96"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 28
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+                                }
+
+                                Text {
+                                    id: helperChevron
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "›"
+                                    color: "#A4B7B0"
+                                    font.pixelSize: 44
                                 }
                             }
                         }
 
-                        Text {
-                            visible: helperSection.failed
-                            text: i18n.helperMarkReadFailed
-                            color: "#E6B6A9"
-                            font.family: theme.fontFamily
-                            font.pixelSize: 26
-                            anchors.verticalCenter: parent.verticalCenter
+                        MouseArea {
+                            id: helperStripArea
+                            anchors.fill: parent
+                            onClicked: {
+                                if (!helperSection.notice)
+                                    return
+                                root.feedbackMenuOpen = false
+                                root.helperSetupModalOpen = false
+                                root.scheduleReaderNoticeId = helperSection.notice.id
+                                root.scheduleReaderOpen = true
+                            }
                         }
-                    }
-                }
-            }
-
-            // ── Section 3: Secondary Active Agent Tasks ──────────────────────
-            // Show all tasks when hero displays an offer/reply, or all tasks
-            // beyond `sessions[0]` when hero already displays the primary task.
-            Column {
-                id: secondaryTasksSection
-                readonly property var secondaryTasks: {
-                    const all = taskSessionStore.sessions || []
-                    if (root.heroMode === "task")
-                        return all.length > 1 ? all.slice(1) : []
-                    return all
-                }
-                visible: secondaryTasks.length > 0
-                width: parent.width
-                spacing: 18
-                topPadding: 22
-                bottomPadding: 22
-
-                Rectangle {
-                    width: parent.width
-                    height: 1
-                    color: "#303331"
-                }
-
-                Repeater {
-                    model: secondaryTasksSection.secondaryTasks
-                    delegate: AgentTaskCard {
-                        width: feedColumn.width
-                        title: modelData.title || ""
-                        totalSteps: modelData.totalSteps || 0
-                        completedSteps: modelData.completedSteps || 0
-                        progress: modelData.progress || 0.0
-                        currentStepNumber: modelData.currentStepNumber || 0
-                        currentStepTitle: modelData.currentStepTitle || ""
-                        currentStepDetail: modelData.currentStepDetail || ""
-                        isBusy: modelData.isBusy !== false
-                        animateActive: root.visible && !root.mascotFullscreen
-                        onClicked: root.openTaskStage(modelData.sessionId || "")
                     }
                 }
             }
@@ -1693,23 +1671,22 @@ Item {
         timeSec: wallMotion.hoverClockSec
     }
 
-    // Live 3D Mascot Stage: rests in the right half of the Proactive Hero card
-    // (tracking `-feed.contentY` as the user scrolls) and glides smoothly into
-    // full-screen mode with zero FBO reallocation when tapped.
+    // Live 3D Mascot Stage: rests in the right half of the upper Hero stage
+    // and glides smoothly into full-screen mode with zero FBO reallocation.
     Item {
         id: mascotClipMask
         anchors.fill: parent
         anchors.topMargin: root.fullscreenLayerActive ? 0 : root.topInset
         clip: !root.fullscreenLayerActive
         z: 3
-        visible: homeFeedStore.activeChatId.length === 0
+        visible: !root.chatReaderOpen && !root.scheduleReaderOpen
 
         Item {
             id: mascotSlot
             x: root.fullscreenLayerActive ? root.heroTx : root.mascotSlotRestX
             y: root.fullscreenLayerActive
                ? root.heroTy
-               : (root.mascotSlotRestY - root.topInset - feed.contentY)
+               : (root.mascotSlotRestY - root.topInset)
             width: root.fullscreenLayerActive ? root.width : root.mascotSlotSize
             height: root.fullscreenLayerActive ? root.height : root.mascotSlotSize
             transformOrigin: Item.TopLeft
@@ -1749,7 +1726,7 @@ Item {
             }
 
             TapHandler {
-                enabled: !root.helperSetupModalOpen && !root.feedbackMenuOpen && homeFeedStore.activeChatId.length === 0
+                enabled: !root.modalOverlayOpen && !root.feedbackMenuOpen
                 onTapped: function (point) { root.handleMascotTap(point.position) }
             }
 
@@ -1775,14 +1752,13 @@ Item {
         opacity: root.homeUiOpacity
         visible: root.homeUiOpacity > 0.01
                  && root.homeVoicePillText.length > 0
-                 && homeFeedStore.activeChatId.length === 0
-                 && !root.helperSetupModalOpen
+                 && !root.modalOverlayOpen
 
         Rectangle {
             id: homeVoicePill
             anchors.right: parent.right
             anchors.rightMargin: root.homeGutter
-            y: Math.max(12, homeWallPhoneShortcut.y + homeWallPhoneShortcut.height + 12 - feed.contentY)
+            y: Math.max(12, homeWallPhoneShortcut.y + homeWallPhoneShortcut.height + 12)
             width: Math.min(520, homeVoicePillRow.implicitWidth + 32)
             height: 40
             radius: 20
@@ -2259,6 +2235,27 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    ScheduleNoticeOverlay {
+        id: scheduleNoticeOverlay
+        z: 6
+        anchors.fill: parent
+        open: root.scheduleReaderOpen
+        notices: homeFeedStore.helperNotices || []
+        selectedNoticeId: root.scheduleReaderNoticeId
+        busyNoticeId: homeFeedStore.noticeBusyId
+        errorNoticeId: homeFeedStore.noticeErrorId
+        onClosed: {
+            root.scheduleReaderOpen = false
+            root.scheduleReaderNoticeId = ""
+        }
+        onNoticeSelected: function (noticeId) {
+            root.scheduleReaderNoticeId = noticeId
+        }
+        onMarkReadRequested: function (noticeId) {
+            homeFeedStore.markHelperNoticeRead(noticeId)
         }
     }
 

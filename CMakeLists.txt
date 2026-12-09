@@ -70,6 +70,7 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/ActionCard.qml
         qml/WifiScanList.qml
         qml/HomePage.qml
+        qml/ScheduleNoticeOverlay.qml
         qml/MascotScene.qml
         qml/WallPhoneMotion.qml
         qml/PerfOverlay.qml
