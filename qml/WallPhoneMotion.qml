@@ -28,7 +28,6 @@ Item {
 
     // Inputs wired by HomePage.qml
     property bool active: false          // true while HomePage is visible & fullscreen
-    property bool animatePickupOnActivate: false
     property bool callActive: false      // bound to voiceCall.active (or preview flag)
     property string voicePhase: ""       // "" | connecting | listening | thinking | speaking | working
     property bool voiceStalled: false    // true when realtime:link reports stalled
@@ -128,11 +127,9 @@ Item {
     }
 
     onActiveChanged: {
-        const shouldAnimatePickup = animatePickupOnActivate
-        animatePickupOnActivate = false
         if (!active)
             resetVisuals()
-        else if (callActive && !shouldAnimatePickup)
+        else if (callActive)
             snapToConnected()
         else
             evaluatePose()

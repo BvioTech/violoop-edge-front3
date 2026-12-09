@@ -21,6 +21,8 @@ Item {
     property bool hangupNoticeActive: false
     property bool feedbackMenuOpen: false
     property bool helperSetupModalOpen: false
+    property bool homeStartedCall: false
+    property bool callExistedBeforeFullscreen: false
     property string expandedNoticeId: ""
     property string activeChatTitle: ""
 
@@ -256,15 +258,67 @@ Item {
         && !homeFeedStore.hasHelpers
     readonly property bool cardHighlighted: root.heroMode !== "invitation"
 
-    function startQuickVoiceCall() {
+    readonly property string homeVoicePhaseLabel: {
+        if (!voiceCall.active)
+            return ""
+        const p = voiceCall.phase || ""
+        if (p === "listening")
+            return i18n.voicePhaseListening
+        if (p === "thinking")
+            return i18n.voicePhaseThinking
+        if (p === "speaking")
+            return i18n.voicePhaseSpeaking
+        if (p === "working")
+            return i18n.voicePhaseWorking
+        return i18n.voicePhaseConnecting
+    }
+
+    readonly property string homeVoicePillText: {
+        if (voiceCall.errorText.length > 0)
+            return voiceCall.errorText
+        if (voiceCall.stalled)
+            return i18n.homeReconnectNotice
+        if (voiceCall.active)
+            return root.homeVoicePhaseLabel
+        if (root.hangupNoticeActive)
+            return i18n.homeHangupNotice
+        return ""
+    }
+
+    function syncLocalCallMascot() {
+        const wantLocalCall = root.visible && (voiceCall.active || (root.mascotFullscreen && wallMotion.seated))
+        if (wantLocalCall)
+            mascot.set(Mascot.LocalCall)
+        else
+            mascot.clear(Mascot.LocalCall)
+    }
+
+    function startHomeVoiceCall() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
-        const startingFresh = !voiceCall.active
-        if (startingFresh)
-            wallMotion.animatePickupOnActivate = true
-        root.enterMascotFullscreen()
-        if (startingFresh)
+        root.hangupNoticeActive = false
+        hangupNoticeTimer.stop()
+        if (!voiceCall.active) {
             voiceCall.startCall()
+            root.homeStartedCall = voiceCall.active
+        }
+    }
+
+    function toggleHomeWallCall() {
+        root.feedbackMenuOpen = false
+        root.helperSetupModalOpen = false
+        const wasActive = voiceCall.active
+        const hangingUpDuringWork = wasActive
+            && (voiceCall.phase === "working" || taskSessionStore.busy)
+        voiceCall.toggleCall()
+        root.homeStartedCall = !wasActive && voiceCall.active
+        if (hangingUpDuringWork) {
+            root.hangupNoticeActive = true
+            hangupNoticeTimer.restart()
+        } else {
+            root.hangupNoticeActive = false
+            hangupNoticeTimer.stop()
+        }
     }
 
     function sourceName(app) {
@@ -318,8 +372,8 @@ Item {
             root.openTaskStage(root.primaryTask.sessionId || "")
             return
         }
-        // Standing invitation: enter 3D mascot fullscreen and start voice call.
-        root.startQuickVoiceCall()
+        // Standing invitation: start full-duplex voice call right on HomePage.
+        root.startHomeVoiceCall()
     }
 
     NumberAnimation {
@@ -333,6 +387,7 @@ Item {
     onMascotFullscreenChanged: {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
+        root.syncLocalCallMascot()
         fullscreenTransition.stop()
         if (!root.visible) {
             root.fullscreenProgress = root.mascotFullscreen ? 1.0 : 0.0
@@ -364,15 +419,23 @@ Item {
         if (!visible) {
             root.feedbackMenuOpen = false
             root.helperSetupModalOpen = false
+            root.hangupNoticeActive = false
+            hangupNoticeTimer.stop()
             homeFeedStore.clearActiveChat()
             if (root.mascotFullscreen)
-                root.exitMascotFullscreen()
+                root.exitMascotFullscreen(true)
+            if (root.homeStartedCall) {
+                root.homeStartedCall = false
+                voiceCall.stopCall()
+            }
+            root.callExistedBeforeFullscreen = false
             fullscreenTransition.stop()
             scene.clips.stop()
             wallMotion.resetVisuals()
             root.mascotFullscreen = false
             root.fullscreenProgress = 0.0
         }
+        root.syncLocalCallMascot()
     }
 
     Connections {
@@ -397,6 +460,17 @@ Item {
         }
     }
 
+    Connections {
+        target: voiceCall
+        function onStateChanged() {
+            if (!voiceCall.active) {
+                root.homeStartedCall = false
+                root.callExistedBeforeFullscreen = false
+            }
+            root.syncLocalCallMascot()
+        }
+    }
+
     WallPhoneMotion {
         id: wallMotion
         active: root.visible && (root.mascotFullscreen || root.wallPhoneVisible)
@@ -409,20 +483,17 @@ Item {
         stageWidth: root.width
         stageHeight: root.height
         slideOffsetX: root.wallPhoneSlideX
-        onSeatedChangedByUser: function (nowSeated) {
-            if (nowSeated && root.mascotFullscreen)
-                mascot.set(Mascot.LocalCall)
-            else
-                mascot.clear(Mascot.LocalCall)
-        }
+        onSeatedChangedByUser: function () { root.syncLocalCallMascot() }
     }
 
     Component.onCompleted: {
         if (root.mascotFullscreen && (voiceCall.active || root.wallCallPreview))
             wallMotion.snapToConnected()
+        root.syncLocalCallMascot()
     }
 
     function enterMascotFullscreen() {
+        root.callExistedBeforeFullscreen = voiceCall.active
         root.mascotFullscreen = true
     }
 
@@ -446,13 +517,19 @@ Item {
         nav.push("CommitmentPage.qml")
     }
 
-    function exitMascotFullscreen() {
+    function exitMascotFullscreen(leavingPage) {
         root.wallCallPreview = false
         root.hangupNoticeActive = false
         hangupNoticeTimer.stop()
-        mascot.clear(Mascot.LocalCall)
-        voiceCall.stopCall()
+        const shouldStop = !root.callExistedBeforeFullscreen
+            || (leavingPage === true && root.homeStartedCall)
+        root.callExistedBeforeFullscreen = false
+        if (shouldStop) {
+            root.homeStartedCall = false
+            voiceCall.stopCall()
+        }
         root.mascotFullscreen = false
+        root.syncLocalCallMascot()
     }
 
     function toggleWallCall() {
@@ -484,6 +561,10 @@ Item {
 
     function handleMascotTap(position) {
         if (!root.mascotFullscreen) {
+            if (homeVoicePillClip.visible && homeVoicePill.y + homeVoicePill.height > 0
+                    && root.pointInsideItem(position, homeVoicePill)) {
+                return
+            }
             if (!root.fullscreenLayerActive)
                 root.enterMascotFullscreen()
             return
@@ -669,10 +750,10 @@ Item {
                     }
                 }
 
-                // Right upper corner beside Vio: Wall-phone call shortcut matching the
+                // Right upper corner beside Vio: Wall-phone call toggle matching the
                 // fullscreen wall phone (base plate + docked 3D handset + coiled cord).
-                // Tapping starts a full-duplex voice call and transitions smoothly into
-                // fullscreen Vio with the handset pick-up choreography.
+                // Tapping toggles a full-duplex voice conversation directly on HomePage
+                // without jumping to fullscreen.
                 Item {
                     id: homeWallPhoneShortcut
                     anchors.right: parent.right
@@ -681,7 +762,23 @@ Item {
                     width: 96
                     height: 190
 
+                    // Soft cyan call aura while full-duplex voice is active on HomePage
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: -8
+                        width: parent.width + 20
+                        height: parent.height * 0.72 + 16
+                        radius: 20
+                        color: "#1A62E0EE"
+                        border.width: 1.5
+                        border.color: "#7081D8D7"
+                        opacity: voiceCall.active ? (0.65 + 0.35 * Math.min(1.0, Math.max(voiceCall.inputLevel, voiceCall.playbackLevel) * 1.4)) : 0.0
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 160 } }
+                    }
+
                     Image {
+                        id: homeWallPhoneImg
                         anchors.fill: parent
                         source: callWallShortcutUrl
                         fillMode: Image.PreserveAspectFit
@@ -690,6 +787,29 @@ Item {
                         opacity: homeWallPhoneArea.pressed ? 0.72 : 0.98
                         scale: homeWallPhoneArea.pressed ? 0.95 : 1.0
                         Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
+
+                        // Warm coral-peach indicator lamp matching fullscreen wallBaseContainer
+                        Rectangle {
+                            x: parent.width * 0.6000 - 3
+                            y: parent.height * 0.6146 - 3
+                            width: parent.width * 0.0897 + 6
+                            height: Math.max(3, parent.height * 0.0139) + 6
+                            radius: height / 2
+                            color: "#66D68575"
+                            opacity: voiceCall.active ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                        }
+
+                        Rectangle {
+                            x: parent.width * 0.6000
+                            y: parent.height * 0.6146
+                            width: parent.width * 0.0897
+                            height: Math.max(3, parent.height * 0.0139)
+                            radius: height / 2
+                            color: "#EEA491"
+                            opacity: voiceCall.active ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                        }
                     }
 
                     MouseArea {
@@ -699,7 +819,7 @@ Item {
                         anchors.topMargin: -14
                         anchors.bottomMargin: -14
                         anchors.rightMargin: -4
-                        onClicked: root.startQuickVoiceCall()
+                        onClicked: root.toggleHomeWallCall()
                     }
                 }
             }
@@ -1653,6 +1773,88 @@ Item {
         }
     }
 
+    // Compact live full-duplex call status / hang-up pill beneath the home phone
+    // (kept at z: 4 above mascotClipMask so taps never bleed into mascotSlot,
+    // and clipped below topInset so scrolling never overlaps AppHeader).
+    Item {
+        id: homeVoicePillClip
+        z: 4
+        anchors.fill: parent
+        anchors.topMargin: root.topInset
+        clip: true
+        opacity: root.homeUiOpacity
+        visible: root.homeUiOpacity > 0.01
+                 && root.homeVoicePillText.length > 0
+                 && homeFeedStore.activeChatId.length === 0
+                 && !root.helperSetupModalOpen
+
+        Rectangle {
+            id: homeVoicePill
+            anchors.right: parent.right
+            anchors.rightMargin: root.homeGutter
+            y: Math.max(12, homeWallPhoneShortcut.y + homeWallPhoneShortcut.height + 12 - feed.contentY)
+            width: Math.min(520, homeVoicePillRow.implicitWidth + 32)
+            height: 40
+            radius: 20
+            color: voiceCall.errorText.length > 0 ? "#CC3A1E1A" : "#D613262B"
+            border.width: 1
+            border.color: voiceCall.errorText.length > 0 ? "#99F28B75" : "#8062E0EE"
+
+            Row {
+                id: homeVoicePillRow
+                anchors.centerIn: parent
+                spacing: 8
+
+                Rectangle {
+                    visible: voiceCall.active && voiceCall.errorText.length === 0
+                    width: 9
+                    height: 9
+                    radius: 4.5
+                    color: voiceCall.stalled ? "#E7BD7D" : "#62E0EE"
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    SequentialAnimation on opacity {
+                        running: homeVoicePillClip.visible && voiceCall.active && voiceCall.errorText.length === 0
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.32; duration: 650; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1.0; duration: 650; easing.type: Easing.InOutSine }
+                    }
+                }
+
+                Text {
+                    width: Math.min(implicitWidth, 444)
+                    text: root.homeVoicePillText
+                    textFormat: Text.PlainText
+                    color: "#F0F5F4"
+                    font.family: theme.fontFamily
+                    font.pixelSize: 20
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    visible: voiceCall.active && voiceCall.errorText.length === 0
+                    text: "×"
+                    color: "#9FC9CE"
+                    font.pixelSize: 22
+                    font.weight: Font.Medium
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            TapHandler {
+                enabled: voiceCall.active
+                         && !root.mascotFullscreen
+                         && root.fullscreenProgress < 0.05
+                         && (homeVoicePill.y + homeVoicePill.height > 0)
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: root.toggleHomeWallCall()
+            }
+        }
+    }
+
     // Wall-phone hit target + voice notice pill (fullscreen mode) -------------
     Item {
         id: wallPhoneHitLayer
@@ -2047,7 +2249,7 @@ Item {
                             MouseArea {
                                 id: helperModalVoiceArea
                                 anchors.fill: parent
-                                onClicked: root.startQuickVoiceCall()
+                                onClicked: root.startHomeVoiceCall()
                             }
                         }
                     }
