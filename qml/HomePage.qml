@@ -66,7 +66,7 @@ Item {
     readonly property int homeGutter: 56
     readonly property int heroStageHeight: 320
     readonly property int mascotSlotSize: 312
-    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 116
+    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 138
     readonly property real mascotSlotRestY: root.topInset + 8
 
     // Smooth GPU 2D hero transform from the resting home slot to full screen.
@@ -565,6 +565,8 @@ Item {
                     && root.pointInsideItem(position, homeVoicePill)) {
                 return
             }
+            if (root.pointInsideItem(position, homeWallPhoneArea))
+                return
             if (!root.fullscreenLayerActive)
                 root.enterMascotFullscreen()
             return
@@ -751,71 +753,59 @@ Item {
                 }
 
                 // Right upper corner beside Vio: Wall-phone call toggle matching the
-                // fullscreen wall phone (base plate + docked 3D handset + coiled cord).
-                // Tapping toggles a full-duplex voice conversation directly on HomePage
-                // without jumping to fullscreen.
+                // fullscreen wall phone (docked idle vs. off-hook lifted handset with
+                // lit warm coral lamp & cyan soundwaves radiating toward Vio).
+                // Tapping toggles a full-duplex voice conversation directly on HomePage.
                 Item {
                     id: homeWallPhoneShortcut
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.topMargin: 28
                     width: 96
-                    height: 190
+                    height: 191
+                    opacity: homeWallPhoneArea.pressed ? 0.78 : 1.0
+                    Behavior on opacity { NumberAnimation { duration: 100 } }
 
-                    // Soft cyan call aura while full-duplex voice is active on HomePage
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: -8
-                        width: parent.width + 20
-                        height: parent.height * 0.72 + 16
-                        radius: 20
-                        color: "#1A62E0EE"
-                        border.width: 1.5
-                        border.color: "#7081D8D7"
-                        opacity: voiceCall.active ? (0.65 + 0.35 * Math.min(1.0, Math.max(voiceCall.inputLevel, voiceCall.playbackLevel) * 1.4)) : 0.0
-                        visible: opacity > 0.01
-                        Behavior on opacity { NumberAnimation { duration: 160 } }
-                    }
-
+                    // Docked wall phone (idle): stays opaque underneath while the off-hook
+                    // layer crossfades in/out so the shared wall plate never dims at midpoint.
                     Image {
-                        id: homeWallPhoneImg
+                        id: homeWallPhoneIdleImg
                         anchors.fill: parent
                         source: callWallShortcutUrl
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                         mipmap: true
-                        opacity: homeWallPhoneArea.pressed ? 0.72 : 0.98
-                        scale: homeWallPhoneArea.pressed ? 0.95 : 1.0
+                        visible: homeWallPhoneActiveImg.opacity < 0.99
+                        opacity: 0.98
+                        scale: homeWallPhoneArea.pressed ? 0.96 : 1.0
                         Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
+                    }
 
-                        // Warm coral-peach indicator lamp matching fullscreen wallBaseContainer
-                        Rectangle {
-                            x: parent.width * 0.6000 - 3
-                            y: parent.height * 0.6146 - 3
-                            width: parent.width * 0.0897 + 6
-                            height: Math.max(3, parent.height * 0.0139) + 6
-                            radius: height / 2
-                            color: "#66D68575"
-                            opacity: voiceCall.active ? 1.0 : 0.0
-                            Behavior on opacity { NumberAnimation { duration: 180 } }
-                        }
-
-                        Rectangle {
-                            x: parent.width * 0.6000
-                            y: parent.height * 0.6146
-                            width: parent.width * 0.0897
-                            height: Math.max(3, parent.height * 0.0139)
-                            radius: height / 2
-                            color: "#EEA491"
-                            opacity: voiceCall.active ? 1.0 : 0.0
-                            Behavior on opacity { NumberAnimation { duration: 180 } }
-                        }
+                    // Off-hook wall phone (active call): pixel-registered to the exact same
+                    // base-plate right edge & baseline so the wall plate stays steady while
+                    // the handset lifts off toward Vio with lit coral lamp & cyan soundwaves.
+                    Image {
+                        id: homeWallPhoneActiveImg
+                        anchors.right: parent.right
+                        y: -4
+                        width: 189
+                        height: 199
+                        source: callWallShortcutActiveUrl
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true
+                        transformOrigin: Item.Right
+                        opacity: voiceCall.active ? 1.0 : 0.0
+                        scale: homeWallPhoneArea.pressed ? 0.96 : 1.0
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
                     }
 
                     MouseArea {
                         id: homeWallPhoneArea
                         anchors.fill: parent
-                        anchors.leftMargin: -14
+                        anchors.leftMargin: voiceCall.active ? -93 : -14
                         anchors.topMargin: -14
                         anchors.bottomMargin: -14
                         anchors.rightMargin: -4

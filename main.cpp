@@ -331,9 +331,10 @@ int main(int argc, char *argv[])
         QCoreApplication::applicationDirPath() + QStringLiteral("/assets/call/");
     const QString callWallBasePath = callArtDir + QStringLiteral("wall-visortech-base.png");
     const QString callWallShortcutPath = callArtDir + QStringLiteral("wall-phone-shortcut.png");
+    const QString callWallShortcutActivePath = callArtDir + QStringLiteral("wall-phone-shortcut-active.png");
     const QString callWallReceiverModelPath =
         callArtDir + QStringLiteral("wall-phone-receiver.glb");
-    for (const QString &path : {callWallBasePath, callWallShortcutPath, callWallReceiverModelPath}) {
+    for (const QString &path : {callWallBasePath, callWallShortcutPath, callWallShortcutActivePath, callWallReceiverModelPath}) {
         if (!QFile::exists(path))
             qWarning() << "main: call asset is missing:" << path;
     }
@@ -341,6 +342,8 @@ int main(int argc, char *argv[])
                                              QUrl::fromLocalFile(callWallBasePath));
     engine.rootContext()->setContextProperty("callWallShortcutUrl",
                                              QUrl::fromLocalFile(callWallShortcutPath));
+    engine.rootContext()->setContextProperty("callWallShortcutActiveUrl",
+                                             QUrl::fromLocalFile(callWallShortcutActivePath));
     engine.rootContext()->setContextProperty("callWallReceiverModelUrl",
                                              QUrl::fromLocalFile(callWallReceiverModelPath));
 

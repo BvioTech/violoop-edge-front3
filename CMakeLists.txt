@@ -167,6 +167,7 @@ if(NOT WALL_RECEIVER_MAGIC STREQUAL "676c5446")
 endif()
 configure_file(assets/call/wall-visortech-base.png assets/call/wall-visortech-base.png COPYONLY)
 configure_file(assets/call/wall-phone-shortcut.png assets/call/wall-phone-shortcut.png COPYONLY)
+configure_file(assets/call/wall-phone-shortcut-active.png assets/call/wall-phone-shortcut-active.png COPYONLY)
 configure_file(assets/call/wall-phone-receiver.glb assets/call/wall-phone-receiver.glb COPYONLY)
 
 target_link_libraries(violoop_edge_kiosk_qt PRIVATE
