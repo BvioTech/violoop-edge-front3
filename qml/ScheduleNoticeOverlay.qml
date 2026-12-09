@@ -332,7 +332,6 @@ Rectangle {
             Flickable {
                 id: bodyFlick
                 anchors.fill: parent
-                anchors.rightMargin: 22
                 clip: true
                 contentWidth: width
                 contentHeight: bodyViewport.bodyOverflows ? (bodyText.implicitHeight + 56) : height
@@ -363,29 +362,6 @@ Rectangle {
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: "#00000000" }
                     GradientStop { position: 1.0; color: "#FF000000" }
-                }
-            }
-
-            // Subtle vertical scroll indicator for long briefings.
-            Rectangle {
-                id: scrollTrack
-                visible: bodyViewport.bodyOverflows
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.topMargin: 6
-                anchors.bottomMargin: 12
-                width: 6
-                radius: 3
-                color: "#18FFFFFF"
-
-                Rectangle {
-                    width: parent.width
-                    radius: 3
-                    color: "#75A2D9CD"
-                    height: Math.max(44, parent.height * Math.min(1.0, bodyFlick.visibleArea.heightRatio))
-                    y: Math.max(0, Math.min(parent.height - height,
-                                            parent.height * bodyFlick.visibleArea.yPosition))
                 }
             }
         }

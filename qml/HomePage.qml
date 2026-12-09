@@ -1897,15 +1897,12 @@ Item {
         }
     }
 
-    // Right-edge vertical Task Stage handle & swipe-left shortcut (matches the
-    // subtle vertical dark bar on the right edge of the VioLoop-Box-UI screenshot).
+    // Invisible right-edge swipe-left gesture to reach Task Stage when a
+    // higher-priority offer or reply card is occupying the hero slot.
     Item {
-        id: rightEdgeRail
+        id: rightEdgeSwipeZone
         z: 4
-        visible: root.homeUiOpacity > 0.001
-                 && homeFeedStore.activeChatId.length === 0
-                 && !root.helperSetupModalOpen
-        opacity: root.homeUiOpacity
+        visible: root.homeUiOpacity > 0.001 && !root.modalOverlayOpen
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: root.topInset + 24
@@ -1913,24 +1910,9 @@ Item {
         anchors.bottomMargin: 24
         width: 48
 
-        Rectangle {
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            width: 6
-            height: taskSessionStore.busy ? 156 : 112
-            radius: 3
-            color: taskSessionStore.busy ? theme.colors.stageWorking : "#3B403E"
-        }
-
-        TapHandler {
-            enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05
-            onTapped: root.openTaskStage("")
-        }
-
         DragHandler {
             target: null
-            enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05
+            enabled: !root.mascotFullscreen && root.fullscreenProgress < 0.05 && !root.modalOverlayOpen
             yAxis.enabled: false
             dragThreshold: 24
             onActiveChanged: {
