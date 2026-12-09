@@ -64,7 +64,7 @@ Item {
     readonly property int homeGutter: 56
     readonly property int heroStageHeight: 320
     readonly property int mascotSlotSize: 312
-    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 112
+    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 116
     readonly property real mascotSlotRestY: root.topInset + 8
 
     // Smooth GPU 2D hero transform from the resting home slot to full screen.
@@ -259,8 +259,11 @@ Item {
     function startQuickVoiceCall() {
         root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
+        const startingFresh = !voiceCall.active
+        if (startingFresh)
+            wallMotion.animatePickupOnActivate = true
         root.enterMascotFullscreen()
-        if (!voiceCall.active)
+        if (startingFresh)
             voiceCall.startCall()
     }
 
@@ -316,9 +319,7 @@ Item {
             return
         }
         // Standing invitation: enter 3D mascot fullscreen and start voice call.
-        root.enterMascotFullscreen()
-        if (!voiceCall.active)
-            voiceCall.startCall()
+        root.startQuickVoiceCall()
     }
 
     NumberAnimation {
@@ -668,14 +669,17 @@ Item {
                     }
                 }
 
-                // Right upper corner beside Vio: Wall-phone call shortcut matching Figure 2
+                // Right upper corner beside Vio: Wall-phone call shortcut matching the
+                // fullscreen wall phone (base plate + docked 3D handset + coiled cord).
+                // Tapping starts a full-duplex voice call and transitions smoothly into
+                // fullscreen Vio with the handset pick-up choreography.
                 Item {
                     id: homeWallPhoneShortcut
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.topMargin: 34
+                    anchors.topMargin: 28
                     width: 96
-                    height: 168
+                    height: 190
 
                     Image {
                         anchors.fill: parent
@@ -683,7 +687,7 @@ Item {
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                         mipmap: true
-                        opacity: homeWallPhoneArea.pressed ? 0.72 : 0.96
+                        opacity: homeWallPhoneArea.pressed ? 0.72 : 0.98
                         scale: homeWallPhoneArea.pressed ? 0.95 : 1.0
                         Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
                     }
@@ -691,7 +695,10 @@ Item {
                     MouseArea {
                         id: homeWallPhoneArea
                         anchors.fill: parent
-                        anchors.margins: -12
+                        anchors.leftMargin: -14
+                        anchors.topMargin: -14
+                        anchors.bottomMargin: -14
+                        anchors.rightMargin: -4
                         onClicked: root.startQuickVoiceCall()
                     }
                 }
