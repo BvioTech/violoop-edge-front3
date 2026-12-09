@@ -2098,7 +2098,7 @@ Item {
         id: helperSetupModalOverlay
         z: 6
         anchors.fill: parent
-        color: "#B8000000"
+        color: "#D4000000"
         visible: root.helperSetupModalOpen
 
         MouseArea {
@@ -2108,13 +2108,28 @@ Item {
 
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(root.width - 140, 740)
-            implicitHeight: helperModalCol.implicitHeight + 76
+            width: Math.min(root.width - 112, 980)
+            implicitHeight: helperModalCol.implicitHeight + 96
             height: implicitHeight
-            radius: 28
-            color: "#121A18"
-            border.width: 1
-            border.color: "#30544C"
+            radius: 36
+            border.width: 2
+            border.color: "#529686"
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#1F322D" }
+                GradientStop { position: 1.0; color: "#131E1B" }
+            }
+
+            // Crisp top specular highlight so the modal stands out clearly against the scrim.
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 36
+                anchors.rightMargin: 36
+                anchors.top: parent.top
+                anchors.topMargin: 2
+                height: 1.5
+                color: "#559FE3DB"
+            }
 
             MouseArea {
                 anchors.fill: parent
@@ -2125,18 +2140,18 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.leftMargin: 40
-                anchors.rightMargin: 40
-                anchors.topMargin: 36
-                spacing: 22
+                anchors.leftMargin: 52
+                anchors.rightMargin: 52
+                anchors.topMargin: 48
+                spacing: 26
 
                 Row {
-                    spacing: 12
+                    spacing: 14
 
                     Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
+                        width: 14
+                        height: 14
+                        radius: 7
                         color: "#A2D9CD"
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -2145,7 +2160,7 @@ Item {
                         text: i18n.helperMessageLabel
                         color: "#A2D9CD"
                         font.family: theme.fontFamily
-                        font.pixelSize: 22
+                        font.pixelSize: 32
                         font.weight: Font.Medium
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -2155,9 +2170,9 @@ Item {
                     width: parent.width
                     text: i18n.helperSetupModalTitle
                     textFormat: Text.PlainText
-                    color: "#F3F4F2"
+                    color: "#F7F9F7"
                     font.family: theme.fontFamily
-                    font.pixelSize: 38
+                    font.pixelSize: 56
                     font.weight: Font.DemiBold
                 }
 
@@ -2165,37 +2180,37 @@ Item {
                     width: parent.width
                     text: i18n.helperSetupModalBody
                     textFormat: Text.PlainText
-                    color: "#A8B5B0"
+                    color: "#D2DDD9"
                     font.family: theme.fontFamily
-                    font.pixelSize: 25
-                    lineHeight: 1.48
+                    font.pixelSize: 34
+                    lineHeight: 1.5
                     wrapMode: Text.WordWrap
                 }
 
                 Item {
                     width: parent.width
-                    height: 64
+                    height: 98
 
                     Row {
                         anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 16
+                        anchors.bottom: parent.bottom
+                        spacing: 22
 
                         Rectangle {
-                            height: 60
-                            width: Math.max(128, helperModalCloseLabel.implicitWidth + 44)
-                            radius: 16
-                            color: helperModalCloseArea.pressed ? "#1C2623" : "transparent"
-                            border.width: 1
-                            border.color: "#374642"
+                            height: 84
+                            width: Math.max(176, helperModalCloseLabel.implicitWidth + 68)
+                            radius: 42
+                            color: helperModalCloseArea.pressed ? "#263632" : "#1B2724"
+                            border.width: 1.5
+                            border.color: "#4B635C"
 
                             Text {
                                 id: helperModalCloseLabel
                                 anchors.centerIn: parent
                                 text: i18n.helperSetupModalClose
-                                color: "#C5D2CE"
+                                color: "#DCE7E3"
                                 font.family: theme.fontFamily
-                                font.pixelSize: 24
+                                font.pixelSize: 32
                                 font.weight: Font.Medium
                             }
 
@@ -2207,31 +2222,30 @@ Item {
                         }
 
                         Rectangle {
-                            height: 60
-                            width: Math.max(216, helperModalVoiceRow.implicitWidth + 48)
-                            radius: 16
-                            color: helperModalVoiceArea.pressed ? "#1D4438" : "#14322A"
-                            border.width: 1
-                            border.color: "#356B5E"
+                            height: 84
+                            width: Math.max(300, helperModalVoiceRow.implicitWidth + 80)
+                            radius: 42
+                            color: helperModalVoiceArea.pressed ? "#A6DBC9" : "#BDE9DC"
 
                             Row {
                                 id: helperModalVoiceRow
                                 anchors.centerIn: parent
-                                spacing: 10
+                                spacing: 12
 
                                 Text {
                                     text: i18n.helperSetupModalVoiceCta
-                                    color: "#D6F2E9"
+                                    color: "#122621"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 24
-                                    font.weight: Font.Medium
+                                    font.pixelSize: 32
+                                    font.weight: Font.DemiBold
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
 
                                 Text {
                                     text: "›"
-                                    color: "#D6F2E9"
-                                    font.pixelSize: 28
+                                    color: "#122621"
+                                    font.pixelSize: 38
+                                    font.weight: Font.DemiBold
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
