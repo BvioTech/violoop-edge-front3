@@ -53,15 +53,15 @@ QtObject {
         return zh ? ("发给 " + name) : ("To " + name)
     }
 
-    // Helper messages & recent chats (VioLoop-Box-UI helper-messages.js / home-feed.js)
-    readonly property string helperMessageLabel: zh ? "小帮手消息" : "Helper messages"
-    readonly property string helperSetupCopy: zh ? "可以去设置一下小帮手哦" : "You can set up a helper."
+    // Schedule & helper messages (home-feed.js)
+    readonly property string helperMessageLabel: zh ? "日程消息" : "Schedule updates"
+    readonly property string helperSetupCopy: zh ? "可以去设置一下日程或小帮手哦" : "You can set up a schedule or helper."
     readonly property string helperSetupCta: zh ? "去设置" : "Set up"
-    readonly property string helperSetupModalTitle: zh ? "设置小帮手" : "Set up a helper"
+    readonly property string helperSetupModalTitle: zh ? "设置日程与小帮手" : "Set up schedules & helpers"
     readonly property string helperSetupModalBody: zh
-        ? "你可以在电脑端 Violoop 中创建和管理小帮手，也可以直接通过语音告诉 Vio 你想设置的小帮手。"
-        : "You can create and manage helpers in the Violoop desktop app, or tell Vio by voice what helper you’d like to set up."
-    readonly property string helperSetupModalVoiceCta: zh ? "语音创建小帮手" : "Set up by voice"
+        ? "你可以在电脑端 Violoop 中创建和管理小帮手与定时日程，也可以直接通过语音告诉 Vio 你想设置的定时任务。"
+        : "You can create and manage helpers and schedules in the Violoop desktop app, or tell Vio by voice what schedule you’d like to set up."
+    readonly property string helperSetupModalVoiceCta: zh ? "语音创建日程" : "Set up by voice"
     readonly property string helperSetupModalClose: zh ? "关闭" : "Close"
     readonly property string helperMarkRead: zh ? "知道了" : "Got it"
     readonly property string helperMarkingRead: zh ? "正在标记…" : "Marking as read…"

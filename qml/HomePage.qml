@@ -1360,7 +1360,7 @@ Item {
 
             // ── Section 2: Helper Messages (`.feed-helper-messages`) ─────────
             // Peeks into the bottom of screen 1 right beneath a `#2E3432` line,
-            // matching UX typography ("• 小帮手消息 产品动态  今天 09:00").
+            // matching UX typography ("• 日程消息 产品动态  今天 09:00").
             Column {
                 id: helperSection
                 visible: root.activeHelperNotice !== null
@@ -1390,7 +1390,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 18
 
-                        // Meta row: [• 小帮手消息] [产品动态] ...... [今天 09:00]
+                        // Meta row: [• 日程消息] [产品动态] ...... [今天 09:00]
                         Item {
                             id: helperMetaRow
                             width: parent.width
