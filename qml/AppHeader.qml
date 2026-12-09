@@ -167,20 +167,23 @@ Item {
                     spacing: 10
 
                     Rectangle {
-                        width: 10
-                        height: 10
-                        radius: 5
+                        width: 11
+                        height: 11
+                        radius: 5.5
                         color: statusStore.pairingSerialOpen ? "#9FE3DB" : theme.colors.neutral
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
                     Text {
+                        width: Math.min(implicitWidth, 420)
                         text: root.deviceName
                         textFormat: Text.PlainText
                         color: "#D5D8D7"
                         font.family: theme.fontFamily
-                        font.pixelSize: 24
+                        font.pixelSize: 26
                         font.weight: Font.Medium
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
                         anchors.verticalCenter: parent.verticalCenter
                     }
 

@@ -1,16 +1,16 @@
 import QtQuick
 import EdgeFrontQt.Core
 
-// Redesigned HomePage implementing Plan B (Floating Luminous Clock + Recessed
-// Proactive Action Card) combined with VioLoop-Box-UI 2 features:
+// Redesigned HomePage combining Plan 2 (Editorial Date Above + 148px Big Clock)
+// with UX-proportioned VioLoop-Box-UI 2 Proactive Card and Helper section:
 //  - Ultra-slim status bar in AppHeader (`topInset: 76`);
-//  - Upper Hero Stage: giant desk-readable clock (`184px`) with date + weekday
-//    directly below on the left, live 3D MascotScene + wall-phone call shortcut
+//  - Upper Hero Stage (`320px`): editorial date row (`12月9日 | 周三`) above a
+//    crisp 148px clock on the left, live 3D MascotScene + wall-phone shortcut
 //    on the right;
-//  - Middle Recessed Glass Proactive Action Card: active offer / TabTab reply /
-//    running task / device proactive result / standing invitation + `台账 ›`;
-//  - Bottom Helper Section: unread Helper Messages OR Figure-2 unconfigured
-//    helper setup prompt (`可以去设置一下小帮手哦` + `去设置 ›`);
+//  - Middle Recessed Glass Proactive Action Card (`56px` headline, `32px` body,
+//    `78px` mint pill CTA + `台账 ›`);
+//  - Bottom Helper Section (`30px` label, `46px` headline, `82px` outline CTA):
+//    unread Helper Messages OR Figure-2 unconfigured helper setup prompt;
 //  - Below the fold (only if needed): secondary active agent tasks.
 Item {
     id: root
@@ -24,17 +24,20 @@ Item {
     property string expandedNoticeId: ""
     property string activeChatTitle: ""
 
-    // Live wall clock for the giant Hero Clock (respects 12h / 24h setting).
+    // Live wall clock for the Hero Clock (respects 12h / 24h setting).
     property var now: new Date()
     readonly property bool twelveHour: homeStore.timeFormat === "12h"
-    readonly property string clockText: {
+    readonly property string clockHoursText: {
         const h = root.twelveHour ? (root.now.getHours() % 12 || 12) : root.now.getHours()
-        const hh = root.twelveHour ? ("" + h) : (h < 10 ? ("0" + h) : ("" + h))
-        const mm = root.now.getMinutes() < 10 ? ("0" + root.now.getMinutes()) : ("" + root.now.getMinutes())
-        return hh + ":" + mm
+        return root.twelveHour ? ("" + h) : (h < 10 ? ("0" + h) : ("" + h))
+    }
+    readonly property string clockMinutesText: {
+        const m = root.now.getMinutes()
+        return m < 10 ? ("0" + m) : ("" + m)
     }
     readonly property string periodText: root.now.getHours() < 12 ? "AM" : "PM"
-    readonly property string clockDateText: i18n.formatClockDate(root.now)
+    readonly property string clockDateOnlyText: i18n.formatClockDateOnly(root.now)
+    readonly property string clockWeekdayText: i18n.formatClockWeekday(root.now)
 
     Timer {
         interval: 1000
@@ -55,14 +58,14 @@ Item {
     readonly property bool wallPhoneVisible: root.fullscreenLayerActive && root.wallPhoneSlideProgress > 0.001
     readonly property real fullscreenFloorOpacity: Math.max(0.0, Math.min(1.0, (root.fullscreenProgress - 0.35) / 0.65))
 
-    // Upper Hero Stage geometry: giant clock on the left, 3D Vio + wall-phone
-    // shortcut on the right, visually centered on the same horizontal axis
-    // above the recessed proactive card.
+    // Upper Hero Stage geometry: Plan 2 date-above-clock on the left, 3D Vio +
+    // wall-phone shortcut on the right, visually centered on the same axis
+    // above the UX-proportioned proactive card.
     readonly property int homeGutter: 56
-    readonly property int heroStageHeight: 388
-    readonly property int mascotSlotSize: 356
-    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 116
-    readonly property real mascotSlotRestY: root.topInset + Math.round((root.heroStageHeight - root.mascotSlotSize) * 0.5) + 14
+    readonly property int heroStageHeight: 320
+    readonly property int mascotSlotSize: 312
+    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 112
+    readonly property real mascotSlotRestY: root.topInset + 8
 
     // Smooth GPU 2D hero transform from the resting home slot to full screen.
     readonly property real heroStartScale: root.height > 0
@@ -559,34 +562,95 @@ Item {
             width: feed.width - root.homeGutter * 2
             spacing: 0
 
-            // ── Section 1: Upper Hero Stage (Giant Clock + Date | 3D Vio + Wall Phone) ──
+            // ── Section 1: Upper Hero Stage (Date + 148px Clock | 3D Vio + Wall Phone) ──
             Item {
                 id: clockHeroStage
                 width: parent.width
                 height: root.heroStageHeight
 
-                // Left: Giant tabular clock + Date & Weekday tucked tightly underneath,
-                // aligned horizontally with 3D Vio's visual center.
-                Column {
+                // Left (Plan 2): subtle editorial date row above a crisp 148px clock
+                // using natural Noto Sans CJK SC line metrics and an optically centered colon.
+                Item {
+                    id: clockHeroLockup
                     anchors.left: parent.left
+                    anchors.leftMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: -10
-                    spacing: 4
+                    anchors.verticalCenterOffset: 8
+                    width: Math.max(clockDateRow.implicitWidth, clockDigitsRow.implicitWidth)
+                    height: clockDateRow.implicitHeight + clockDigitsRow.implicitHeight - 16
 
                     Row {
-                        height: 140
+                        id: clockDateRow
+                        anchors.left: parent.left
+                        anchors.leftMargin: 4
+                        anchors.top: parent.top
                         spacing: 14
 
                         Text {
-                            text: root.clockText
+                            text: root.clockDateOnlyText
                             textFormat: Text.PlainText
-                            color: "#F5F6F4"
+                            color: "#9CCBC2"
                             font.family: theme.fontFamily
-                            font.pixelSize: 184
+                            font.pixelSize: 34
+                            font.weight: Font.Medium
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Rectangle {
+                            width: 2
+                            height: 24
+                            radius: 1
+                            color: "#3A524D"
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                            text: root.clockWeekdayText
+                            textFormat: Text.PlainText
+                            color: "#A4B1AC"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 34
+                            font.weight: Font.Medium
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Row {
+                        id: clockDigitsRow
+                        anchors.left: parent.left
+                        anchors.top: clockDateRow.bottom
+                        anchors.topMargin: -16
+                        spacing: 4
+
+                        Text {
+                            text: root.clockHoursText
+                            textFormat: Text.PlainText
+                            color: "#F5F7F5"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 148
                             font.weight: Font.DemiBold
-                            font.letterSpacing: -6.0
-                            height: parent.height
-                            verticalAlignment: Text.AlignVCenter
+                            font.letterSpacing: 1.0
+                        }
+
+                        Text {
+                            text: ":"
+                            textFormat: Text.PlainText
+                            color: "#9FE3DB"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 140
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: -10
+                        }
+
+                        Text {
+                            text: root.clockMinutesText
+                            textFormat: Text.PlainText
+                            color: "#F5F7F5"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 148
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1.0
                         }
 
                         Text {
@@ -595,21 +659,12 @@ Item {
                             textFormat: Text.PlainText
                             color: "#81D8D7"
                             font.family: theme.fontFamily
-                            font.pixelSize: 32
+                            font.pixelSize: 34
                             font.weight: Font.DemiBold
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 12
+                            leftPadding: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: 34
                         }
-                    }
-
-                    Text {
-                        text: root.clockDateText
-                        textFormat: Text.PlainText
-                        color: "#9AA9A4"
-                        font.family: theme.fontFamily
-                        font.pixelSize: 30
-                        font.weight: Font.Medium
-                        leftPadding: 6
                     }
                 }
 
@@ -618,9 +673,9 @@ Item {
                     id: homeWallPhoneShortcut
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.topMargin: 52
-                    width: 100
-                    height: 174
+                    anchors.topMargin: 34
+                    width: 96
+                    height: 168
 
                     Image {
                         anchors.fill: parent
@@ -646,20 +701,20 @@ Item {
             Item {
                 id: proactiveHero
                 width: parent.width
-                height: proactiveCard.implicitHeight + 36
+                height: proactiveCard.implicitHeight + 34
                 z: 5
 
                 Rectangle {
                     id: proactiveCard
                     width: parent.width
-                    implicitHeight: proactiveCardCol.implicitHeight + 60
+                    implicitHeight: proactiveCardCol.implicitHeight + 66
                     height: implicitHeight
-                    radius: 30
+                    radius: 32
                     border.width: 1
-                    border.color: root.cardHighlighted ? "#447A6D" : "#354A44"
+                    border.color: root.cardHighlighted ? "#488274" : "#385049"
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: root.cardHighlighted ? "#1C2E29" : "#18221F" }
-                        GradientStop { position: 1.0; color: root.cardHighlighted ? "#111B18" : "#111715" }
+                        GradientStop { position: 0.0; color: root.cardHighlighted ? "#1C2E29" : "#182320" }
+                        GradientStop { position: 1.0; color: root.cardHighlighted ? "#111B18" : "#111816" }
                     }
 
                     // Subtle top glass rim highlight for clear card elevation on pure black.
@@ -671,7 +726,7 @@ Item {
                         anchors.top: parent.top
                         anchors.topMargin: 1
                         height: 1
-                        color: root.cardHighlighted ? "#3381D8D7" : "#22FFFFFF"
+                        color: root.cardHighlighted ? "#3381D8D7" : "#24FFFFFF"
                     }
 
                     Column {
@@ -679,23 +734,24 @@ Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.leftMargin: 36
-                        anchors.rightMargin: 36
-                        anchors.topMargin: 30
-                        spacing: 20
+                        anchors.leftMargin: 38
+                        anchors.rightMargin: 38
+                        anchors.topMargin: 32
+                        spacing: 22
 
                         // Top header strip inside card: [SignalGlyph + label] ...... [台账 ›]
                         Item {
                             id: heroTopBar
                             width: parent.width
-                            height: 36
+                            height: 40
 
                             Row {
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 12
+                                spacing: 14
 
                                 SignalGlyph {
+                                    id: heroSignalGlyph
                                     accentColor: root.heroAccent
                                     pulsing: homeFeedStore.offerActionPending
                                              || root.offerStatus === "pending"
@@ -704,22 +760,36 @@ Item {
                                 }
 
                                 Text {
+                                    id: heroHeaderLabelText
+                                    width: Math.min(implicitWidth,
+                                                    Math.max(0, heroTopBar.width
+                                                             - (ledgerLinkBox.visible ? (ledgerLinkBox.width + 20) : 0)
+                                                             - heroSignalGlyph.width - 14))
                                     text: root.heroHeaderLabel
                                     textFormat: Text.PlainText
-                                    color: "#B4DFD7"
+                                    color: "#BFE4DC"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 23
+                                    font.pixelSize: 30
                                     font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
 
                                 Text {
                                     visible: root.heroHeaderChannel.length > 0
+                                    width: Math.min(implicitWidth,
+                                                    Math.max(0, heroTopBar.width
+                                                             - (ledgerLinkBox.visible ? (ledgerLinkBox.width + 20) : 0)
+                                                             - heroSignalGlyph.width
+                                                             - heroHeaderLabelText.width - 28))
                                     text: root.heroHeaderChannel
                                     textFormat: Text.PlainText
                                     color: "#98A9A3"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 21
+                                    font.pixelSize: 26
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
@@ -730,26 +800,26 @@ Item {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: ledgerLinkRow.implicitWidth
-                                height: 36
+                                height: 40
 
                                 Row {
                                     id: ledgerLinkRow
                                     anchors.centerIn: parent
-                                    spacing: 6
+                                    spacing: 8
 
                                     Text {
                                         text: i18n.homeLedgerEntry
-                                        color: "#9DB2AA"
+                                        color: "#A6B7B0"
                                         font.family: theme.fontFamily
-                                        font.pixelSize: 23
+                                        font.pixelSize: 30
                                         font.weight: Font.Medium
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
 
                                     Text {
                                         text: "›"
-                                        color: "#9DB2AA"
-                                        font.pixelSize: 28
+                                        color: "#A6B7B0"
+                                        font.pixelSize: 34
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
                                 }
@@ -774,18 +844,18 @@ Item {
                                 anchors.right: heroRightActions.left
                                 anchors.rightMargin: 32
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 10
+                                spacing: 14
 
                                 // Headline (`确认下周排期`)
                                 Text {
                                     width: parent.width
                                     text: root.heroTitle
                                     textFormat: Text.PlainText
-                                    color: "#F3F3F1"
+                                    color: "#F4F5F2"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 42
+                                    font.pixelSize: 56
                                     font.weight: Font.DemiBold
-                                    lineHeight: 1.2
+                                    lineHeight: 1.22
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 2
                                     elide: Text.ElideRight
@@ -799,12 +869,12 @@ Item {
                                     textFormat: Text.PlainText
                                     color: (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
                                            ? theme.colors.stageError
-                                           : "#A3B0AC"
+                                           : "#C2CCC9"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 24
-                                    lineHeight: 1.42
+                                    font.pixelSize: 32
+                                    lineHeight: 1.46
                                     wrapMode: Text.WordWrap
-                                    maximumLineCount: 2
+                                    maximumLineCount: root.heroMode === "offer" ? 4 : 2
                                     elide: Text.ElideRight
                                 }
 
@@ -815,29 +885,29 @@ Item {
                                              && ((root.liveReply.draft && root.liveReply.draft.length > 0)
                                                  || (root.liveReply.fileName && root.liveReply.fileName.length > 0))
                                     width: parent.width
-                                    spacing: 6
+                                    spacing: 8
 
                                     Row {
                                         visible: root.liveReply && root.liveReply.draft && root.liveReply.draft.length > 0
                                         width: parent.width
-                                        spacing: 10
+                                        spacing: 12
 
                                         Text {
                                             id: draftTag
                                             text: i18n.proactiveDraftLabel
                                             color: "#96BCB1"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 21
+                                            font.pixelSize: 26
                                             font.weight: Font.Medium
                                         }
 
                                         Text {
-                                            width: parent.width - draftTag.implicitWidth - 10
+                                            width: parent.width - draftTag.implicitWidth - 12
                                             text: root.liveReply ? (root.liveReply.draft || "") : ""
                                             textFormat: Text.PlainText
-                                            color: "#B6C0BC"
+                                            color: "#C2CCC9"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 22
+                                            font.pixelSize: 28
                                             wrapMode: Text.WordWrap
                                             maximumLineCount: 2
                                             elide: Text.ElideRight
@@ -847,24 +917,24 @@ Item {
                                     Row {
                                         visible: root.liveReply && root.liveReply.fileName && root.liveReply.fileName.length > 0
                                         width: parent.width
-                                        spacing: 10
+                                        spacing: 12
 
                                         Text {
                                             id: fileTag
                                             text: i18n.proactiveFileLabel
                                             color: "#96BCB1"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 21
+                                            font.pixelSize: 26
                                             font.weight: Font.Medium
                                         }
 
                                         Text {
-                                            width: parent.width - fileTag.implicitWidth - 10
+                                            width: parent.width - fileTag.implicitWidth - 12
                                             text: root.liveReply ? (root.liveReply.fileName || "") : ""
                                             textFormat: Text.PlainText
-                                            color: "#B6C0BC"
+                                            color: "#C2CCC9"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 22
+                                            font.pixelSize: 28
                                             elide: Text.ElideRight
                                             maximumLineCount: 1
                                         }
@@ -872,14 +942,14 @@ Item {
                                 }
                             }
 
-                            // Right column: Primary CTA button + Feedback trigger stacked cleanly
+                            // Right column: Primary mint pill CTA + Feedback trigger stacked cleanly
                             Column {
                                 id: heroRightActions
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: Math.max(primaryBtn.visible ? primaryBtn.width : 0,
                                                 feedbackTrigger.visible ? feedbackTrigger.width : 0)
-                                spacing: 12
+                                spacing: 16
 
                                 Rectangle {
                                     id: primaryBtn
@@ -889,33 +959,32 @@ Item {
                                              || homeFeedStore.offerActionPending
                                              || (root.liveOffer && root.liveOffer.localExecution === true)
                                     anchors.right: parent.right
-                                    height: 64
-                                    width: Math.max(168, primaryBtnRow.implicitWidth + 48)
-                                    radius: 16
-                                    color: primaryBtnArea.pressed ? "#1D4438" : "#14322A"
-                                    border.width: 1
-                                    border.color: "#356B5E"
+                                    height: 78
+                                    width: Math.max(204, primaryBtnRow.implicitWidth + 72)
+                                    radius: 39
+                                    color: primaryBtnArea.pressed ? "#A6DBC9" : "#BDE9DC"
                                     opacity: root.offerAcceptBlocked ? 0.65 : 1.0
 
                                     Row {
                                         id: primaryBtnRow
                                         anchors.centerIn: parent
-                                        spacing: 10
+                                        spacing: 12
 
                                         Text {
                                             text: root.primaryButtonLabel
-                                            color: "#D6F2E9"
+                                            color: "#122621"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 25
-                                            font.weight: Font.Medium
+                                            font.pixelSize: 32
+                                            font.weight: Font.DemiBold
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
 
                                         Text {
                                             visible: !root.offerAcceptBlocked
                                             text: "›"
-                                            color: "#D6F2E9"
-                                            font.pixelSize: 30
+                                            color: "#122621"
+                                            font.pixelSize: 36
+                                            font.weight: Font.DemiBold
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
                                     }
@@ -932,8 +1001,8 @@ Item {
                                     id: feedbackTrigger
                                     visible: root.offerAwaitingChoice
                                     anchors.right: parent.right
-                                    width: feedbackRow.implicitWidth + 16
-                                    height: 44
+                                    width: feedbackRow.implicitWidth + 20
+                                    height: 48
 
                                     Row {
                                         id: feedbackRow
@@ -942,17 +1011,17 @@ Item {
 
                                         Text {
                                             text: i18n.proactiveFeedback
-                                            color: root.feedbackMenuOpen ? "#D8E7DF" : "#97A8A2"
+                                            color: root.feedbackMenuOpen ? "#D8E7DF" : "#A3B3AD"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 22
+                                            font.pixelSize: 28
                                             font.weight: Font.Medium
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
 
                                         Text {
                                             text: root.feedbackMenuOpen ? "⌃" : "⌄"
-                                            color: root.feedbackMenuOpen ? "#D8E7DF" : "#97A8A2"
-                                            font.pixelSize: 21
+                                            color: root.feedbackMenuOpen ? "#D8E7DF" : "#A3B3AD"
+                                            font.pixelSize: 26
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
                                     }
@@ -965,41 +1034,52 @@ Item {
                                 }
                             }
 
-                            // Inline popover for feedback options (`与我相关` / `与我无关`)
+                            // Inline popover for feedback options (`与我相关` / `与我无关`).
+                            // Opens upward by default, flipping downward if scrolled near
+                            // the clipped top of the feed viewport so no option is hidden.
                             Rectangle {
+                                id: feedbackPopover
+                                readonly property bool openAbove:
+                                    (proactiveHero.y + 94 - feed.contentY) >= (implicitHeight + 16)
                                 visible: root.feedbackMenuOpen && root.offerAwaitingChoice
                                 anchors.right: parent.right
-                                y: -implicitHeight - 10
-                                width: Math.max(220, fbOptionsCol.implicitWidth + 16)
-                                implicitHeight: fbOptionsCol.implicitHeight + 16
+                                y: openAbove
+                                   ? (-implicitHeight - 12)
+                                   : (heroRightActions.y + heroRightActions.height + 10)
+                                width: Math.max(264,
+                                                Math.max(usefulOptionRow.visible ? usefulLabel.implicitWidth : 0,
+                                                         dismissLabel.implicitWidth) + 54)
+                                implicitHeight: fbOptionsCol.implicitHeight + 18
                                 height: implicitHeight
-                                radius: 14
+                                radius: 16
                                 color: "#141B18"
                                 border.width: 1
-                                border.color: "#35413C"
+                                border.color: "#3A4B45"
                                 z: 20
 
                                 Column {
                                     id: fbOptionsCol
                                     anchors.fill: parent
-                                    anchors.margins: 8
+                                    anchors.margins: 9
                                     spacing: 4
 
                                     Rectangle {
+                                        id: usefulOptionRow
                                         visible: root.liveOffer !== null && root.liveOffer.source !== "activity"
                                         width: parent.width
-                                        height: 52
-                                        radius: 8
+                                        height: 62
+                                        radius: 10
                                         color: usefulArea.pressed ? "#22302B" : "transparent"
 
                                         Text {
+                                            id: usefulLabel
                                             anchors.verticalCenter: parent.verticalCenter
                                             anchors.left: parent.left
-                                            anchors.leftMargin: 16
+                                            anchors.leftMargin: 18
                                             text: i18n.proactiveUseful
                                             color: "#E2EBE6"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 22
+                                            font.pixelSize: 26
                                         }
 
                                         MouseArea {
@@ -1015,18 +1095,19 @@ Item {
 
                                     Rectangle {
                                         width: parent.width
-                                        height: 52
-                                        radius: 8
+                                        height: 62
+                                        radius: 10
                                         color: dismissArea.pressed ? "#22302B" : "transparent"
 
                                         Text {
+                                            id: dismissLabel
                                             anchors.verticalCenter: parent.verticalCenter
                                             anchors.left: parent.left
-                                            anchors.leftMargin: 16
+                                            anchors.leftMargin: 18
                                             text: i18n.proactiveDismiss
                                             color: "#E2EBE6"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 22
+                                            font.pixelSize: 26
                                         }
 
                                         MouseArea {
@@ -1057,12 +1138,12 @@ Item {
                 Rectangle {
                     width: parent.width
                     height: 1
-                    color: "#2B2F2D"
+                    color: "#2E3432"
                 }
 
                 Item {
                     width: parent.width
-                    implicitHeight: helperSetupInner.implicitHeight + 50
+                    implicitHeight: helperSetupInner.implicitHeight + 60
                     height: implicitHeight
 
                     Column {
@@ -1070,15 +1151,15 @@ Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 16
+                        spacing: 18
 
                         Row {
-                            spacing: 12
+                            spacing: 14
 
                             Rectangle {
-                                width: 10
-                                height: 10
-                                radius: 5
+                                width: 12
+                                height: 12
+                                radius: 6
                                 color: "#A2D9CD"
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -1087,7 +1168,7 @@ Item {
                                 text: i18n.helperMessageLabel
                                 color: "#A2D9CD"
                                 font.family: theme.fontFamily
-                                font.pixelSize: 23
+                                font.pixelSize: 30
                                 font.weight: Font.Medium
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -1095,20 +1176,21 @@ Item {
 
                         Item {
                             width: parent.width
-                            height: Math.max(60, helperSetupText.implicitHeight)
+                            height: Math.max(82, helperSetupText.implicitHeight)
 
                             Text {
                                 id: helperSetupText
                                 anchors.left: parent.left
                                 anchors.right: helperSetupBtn.left
-                                anchors.rightMargin: 24
+                                anchors.rightMargin: 28
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: i18n.helperSetupCopy
                                 textFormat: Text.PlainText
-                                color: "#EEEFEC"
+                                color: "#F0F2EF"
                                 font.family: theme.fontFamily
-                                font.pixelSize: 34
+                                font.pixelSize: 46
                                 font.weight: Font.DemiBold
+                                lineHeight: 1.3
                                 wrapMode: Text.WordWrap
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
@@ -1118,31 +1200,31 @@ Item {
                                 id: helperSetupBtn
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: helperSetupBtnRow.implicitWidth + 42
-                                height: 60
-                                radius: 14
+                                width: helperSetupBtnRow.implicitWidth + 68
+                                height: 82
+                                radius: 18
                                 color: helperSetupArea.pressed ? "#182924" : "transparent"
-                                border.width: 1
-                                border.color: "#3A504A"
+                                border.width: 1.5
+                                border.color: "#445E57"
 
                                 Row {
                                     id: helperSetupBtnRow
                                     anchors.centerIn: parent
-                                    spacing: 10
+                                    spacing: 14
 
                                     Text {
                                         text: i18n.helperSetupCta
-                                        color: "#D5E6E0"
+                                        color: "#D0EBE2"
                                         font.family: theme.fontFamily
-                                        font.pixelSize: 24
+                                        font.pixelSize: 30
                                         font.weight: Font.Medium
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
 
                                     Text {
                                         text: "›"
-                                        color: "#D5E6E0"
-                                        font.pixelSize: 28
+                                        color: "#D0EBE2"
+                                        font.pixelSize: 34
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
                                 }
@@ -1160,8 +1242,8 @@ Item {
             }
 
             // ── Section 2: Helper Messages (`.feed-helper-messages`) ─────────
-            // Peeks into the bottom of screen 1 right beneath a `#303331` line,
-            // matching the user's screenshot ("• 小帮手消息 产品动态  今天 09:00").
+            // Peeks into the bottom of screen 1 right beneath a `#2E3432` line,
+            // matching UX typography ("• 小帮手消息 产品动态  今天 09:00").
             Column {
                 id: helperSection
                 visible: root.activeHelperNotice !== null
@@ -1176,12 +1258,12 @@ Item {
                 Rectangle {
                     width: parent.width
                     height: 1
-                    color: "#303331"
+                    color: "#2E3432"
                 }
 
                 Item {
                     width: parent.width
-                    implicitHeight: helperSummaryCol.implicitHeight + 52
+                    implicitHeight: helperSummaryCol.implicitHeight + 60
                     height: implicitHeight
 
                     Column {
@@ -1189,73 +1271,85 @@ Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 14
+                        spacing: 18
 
                         // Meta row: [• 小帮手消息] [产品动态] ...... [今天 09:00]
                         Item {
+                            id: helperMetaRow
                             width: parent.width
-                            height: 30
+                            height: 38
 
                             Row {
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 12
+                                spacing: 14
 
                                 Rectangle {
-                                    width: 10
-                                    height: 10
-                                    radius: 5
+                                    id: helperMetaDot
+                                    width: 12
+                                    height: 12
+                                    radius: 6
                                     color: "#A2D9CD"
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
 
                                 Text {
+                                    id: helperMetaLabel
                                     text: i18n.helperMessageLabel
                                     color: "#A2D9CD"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 23
+                                    font.pixelSize: 30
                                     font.weight: Font.Medium
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
 
                                 Text {
                                     visible: helperSection.notice && helperSection.notice.source.length > 0
+                                    width: Math.min(implicitWidth,
+                                                    Math.max(0, helperMetaRow.width
+                                                             - helperMetaTime.implicitWidth
+                                                             - helperMetaDot.width
+                                                             - helperMetaLabel.implicitWidth - 52))
                                     text: helperSection.notice ? helperSection.notice.source : ""
                                     textFormat: Text.PlainText
                                     color: "#B5C1BB"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 23
+                                    font.pixelSize: 30
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
 
                             Text {
+                                id: helperMetaTime
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: helperSection.notice ? i18n.formatHomeTime(helperSection.notice.createdAtMs) : ""
                                 color: "#9EA7A2"
                                 font.family: theme.fontFamily
-                                font.pixelSize: 22
+                                font.pixelSize: 28
                             }
                         }
 
                         // Title row: [纸舟笔记支持 Markdown 导出了] ......... [⌄]
                         Item {
                             width: parent.width
-                            height: Math.max(40, helperTitleText.implicitHeight)
+                            height: Math.max(54, helperTitleText.implicitHeight)
 
                             Text {
                                 id: helperTitleText
                                 anchors.left: parent.left
                                 anchors.right: helperChevron.left
-                                anchors.rightMargin: 16
+                                anchors.rightMargin: 20
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: helperSection.notice ? helperSection.notice.title : ""
                                 textFormat: Text.PlainText
-                                color: "#EEEFEC"
+                                color: "#F0F2EF"
                                 font.family: theme.fontFamily
-                                font.pixelSize: 33
+                                font.pixelSize: 46
                                 font.weight: Font.DemiBold
+                                lineHeight: 1.3
                                 wrapMode: Text.WordWrap
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
@@ -1267,7 +1361,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: helperSection.expanded ? "⌃" : "⌄"
                                 color: "#A4B7B0"
-                                font.pixelSize: 28
+                                font.pixelSize: 34
                             }
                         }
                     }
@@ -1286,28 +1380,28 @@ Item {
                 Column {
                     visible: helperSection.expanded && helperSection.notice !== null
                     width: parent.width
-                    spacing: 14
-                    bottomPadding: 26
+                    spacing: 16
+                    bottomPadding: 28
 
                     Text {
                         visible: helperSection.notice && helperSection.notice.body.length > 0
                         width: parent.width
                         text: helperSection.notice ? helperSection.notice.body : ""
                         textFormat: Text.PlainText
-                        color: "#BCC7C2"
+                        color: "#C2CCC8"
                         font.family: theme.fontFamily
-                        font.pixelSize: 24
+                        font.pixelSize: 32
                         lineHeight: 1.5
                         wrapMode: Text.WordWrap
                     }
 
                     Row {
-                        spacing: 20
+                        spacing: 22
 
                         Rectangle {
-                            height: 48
-                            width: markReadLabel.implicitWidth + 28
-                            radius: 8
+                            height: 58
+                            width: markReadLabel.implicitWidth + 34
+                            radius: 10
                             color: markReadArea.pressed ? "#182924" : "transparent"
                             opacity: helperSection.marking ? 0.6 : 1.0
 
@@ -1317,7 +1411,7 @@ Item {
                                 text: helperSection.marking ? i18n.helperMarkingRead : i18n.helperMarkRead
                                 color: "#A8DDCF"
                                 font.family: theme.fontFamily
-                                font.pixelSize: 23
+                                font.pixelSize: 28
                                 font.weight: Font.Medium
                             }
 
@@ -1337,7 +1431,7 @@ Item {
                             text: i18n.helperMarkReadFailed
                             color: "#E6B6A9"
                             font.family: theme.fontFamily
-                            font.pixelSize: 21
+                            font.pixelSize: 26
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }

@@ -64,14 +64,18 @@ QtObject {
         ? "这条消息未能标记为已读，请重试。"
         : "Couldn’t mark this message as read. Try again."
 
-    function formatClockDate(d) {
-        const weekdaysZh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
-        const weekdaysEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    function formatClockDateOnly(d) {
         const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
         if (zh)
-            return (d.getMonth() + 1) + "月" + d.getDate() + "日 · " + weekdaysZh[d.getDay()]
-        return monthsEn[d.getMonth()] + " " + d.getDate() + " · " + weekdaysEn[d.getDay()]
+            return (d.getMonth() + 1) + "月" + d.getDate() + "日"
+        return monthsEn[d.getMonth()] + " " + d.getDate()
+    }
+
+    function formatClockWeekday(d) {
+        const weekdaysZh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const weekdaysEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        return zh ? weekdaysZh[d.getDay()] : weekdaysEn[d.getDay()]
     }
     readonly property string recentChatUntitled: zh ? "未命名聊天" : "Untitled chat"
     readonly property string chatLoading: zh ? "正在加载对话…" : "Loading conversation…"
