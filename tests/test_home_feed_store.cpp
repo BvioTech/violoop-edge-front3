@@ -192,13 +192,22 @@ private slots:
         QVERIFY(!store.helperPresenceKnown());
         QCOMPARE(getSpy.count(), 2);
 
-        // Fresh acc-B /home/feed reply populates cleanly.
+        // Fresh acc-B /home/feed reply populates cleanly and records explicit desktop connection state.
+        QVERIFY(!store.desktopConnectionKnown());
         store.responseReceived(HomeFeedStore::feedPath(), 200, QString::fromUtf8(
-            "{\"accountId\":\"acc-B\",\"hasHelpers\":false,\"offer\":{\"id\":\"proactive:p2\",\"title\":\"账号B建议\"}}"));
+            "{\"accountId\":\"acc-B\",\"hasHelpers\":false,\"desktopConnected\":true,\"offer\":{\"id\":\"proactive:p2\",\"title\":\"账号B建议\"}}"));
         QVERIFY(store.hasOffer());
         QCOMPARE(store.offer().value(QStringLiteral("id")).toString(), QStringLiteral("proactive:p2"));
+        QVERIFY(store.desktopConnectionKnown());
+        QVERIFY(store.desktopConnected());
         QVERIFY(store.helperPresenceKnown());
         QVERIFY(!store.hasHelpers());
+
+        // A later feed omitting desktopConnected resets connection status to unknown rather than keeping stale state.
+        store.responseReceived(HomeFeedStore::feedPath(), 200, QString::fromUtf8(
+            "{\"accountId\":\"acc-B\",\"hasHelpers\":false}"));
+        QVERIFY(!store.desktopConnectionKnown());
+        QVERIFY(!store.desktopConnected());
     }
 };
 

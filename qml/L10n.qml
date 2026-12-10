@@ -42,10 +42,18 @@ QtObject {
     readonly property string proactiveDraftReady: zh ? "草稿已备好" : "Draft ready"
     readonly property string proactiveDraftLabel: zh ? "Vio 草稿" : "Vio draft"
     readonly property string proactiveFileLabel: zh ? "附件" : "Attachment"
-    readonly property string proactiveInviteTitle: zh ? "把讨论整理成待办" : "Turn a discussion into next steps"
-    readonly property string proactiveInviteBody: zh
-        ? "告诉我刚才商量了什么，我帮你列出接下来要做的事和负责人。"
-        : "Tell me what you agreed on. I can list what happens next and who’s taking it on."
+    readonly property string proactiveStandbyChannelConnected: zh ? "静默待命中" : "Standing by"
+    readonly property string proactiveStandbyChannelOffline: zh ? "未连接电脑" : "Desktop offline"
+    readonly property string proactiveInviteTitle: zh ? "暂无新的主动建议" : "No proactive suggestions yet"
+    readonly property string proactiveInviteBodyNeutral: zh
+        ? "有可帮忙的事会主动提醒你，现在也可以直接语音叫我。"
+        : "I’ll speak up when I can help, or talk to me anytime."
+    readonly property string proactiveInviteBodyConnected: zh
+        ? "已连接电脑，有可帮忙的事会主动提醒你。"
+        : "Desktop connected — I’ll speak up when I can help."
+    readonly property string proactiveInviteBodyOffline: zh
+        ? "连接电脑后开启主动协作，现在也可以直接语音叫我。"
+        : "Connect your computer for proactive help, or talk to me anytime."
     readonly property string proactiveInviteCta: zh ? "和 Vio 说" : "Talk to Vio"
     readonly property string proactiveStartFailed: zh ? "这项任务暂时无法启动。" : "Couldn’t start this task."
 

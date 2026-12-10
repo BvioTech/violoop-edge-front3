@@ -143,6 +143,8 @@ Item {
                 return theme.colors.stageError
             return theme.colors.stageWorking
         }
+        if (root.heroMode === "invitation")
+            return "#6B8C82"
         return "#9AE2C4"
     }
 
@@ -180,6 +182,13 @@ Item {
         }
         if (root.heroMode === "offer" && root.liveOffer.recipient && root.liveOffer.recipient.length > 0)
             return "· " + i18n.proactiveSendTo(root.liveOffer.recipient)
+        if (root.heroMode === "invitation") {
+            if (!homeFeedStore.desktopConnectionKnown)
+                return "· " + i18n.proactiveStandbyChannelConnected
+            return "· " + (homeFeedStore.desktopConnected
+                           ? i18n.proactiveStandbyChannelConnected
+                           : i18n.proactiveStandbyChannelOffline)
+        }
         return ""
     }
 
@@ -217,8 +226,13 @@ Item {
                 return t.currentStepDetail
             return t.isBusy ? i18n.agentTaskRunningFallback : i18n.agentTaskDoneSummary
         }
-        if (root.heroMode === "invitation")
-            return i18n.proactiveInviteBody
+        if (root.heroMode === "invitation") {
+            if (!homeFeedStore.desktopConnectionKnown)
+                return i18n.proactiveInviteBodyNeutral
+            return homeFeedStore.desktopConnected
+                ? i18n.proactiveInviteBodyConnected
+                : i18n.proactiveInviteBodyOffline
+        }
         return ""
     }
 
@@ -864,10 +878,10 @@ Item {
                         height: Math.max(0, Math.min(proactiveBand.height - 28, implicitHeight))
                         radius: 32
                         border.width: 1
-                        border.color: root.cardHighlighted ? "#488274" : "#385049"
+                        border.color: root.cardHighlighted ? "#488274" : "#263530"
                         gradient: Gradient {
-                            GradientStop { position: 0.0; color: root.cardHighlighted ? "#1C2E29" : "#182320" }
-                            GradientStop { position: 1.0; color: root.cardHighlighted ? "#111B18" : "#111816" }
+                            GradientStop { position: 0.0; color: root.cardHighlighted ? "#1C2E29" : "#121917" }
+                            GradientStop { position: 1.0; color: root.cardHighlighted ? "#111B18" : "#0C110F" }
                         }
 
                         // Subtle top glass rim highlight for clear card elevation on pure black.
@@ -879,7 +893,7 @@ Item {
                             anchors.top: parent.top
                             anchors.topMargin: 1
                             height: 1
-                            color: root.cardHighlighted ? "#3381D8D7" : "#24FFFFFF"
+                            color: root.cardHighlighted ? "#3381D8D7" : "#16FFFFFF"
                         }
 
                         Column {
@@ -920,7 +934,7 @@ Item {
                                                              - heroSignalGlyph.width - 14))
                                     text: root.heroHeaderLabel
                                     textFormat: Text.PlainText
-                                    color: "#BFE4DC"
+                                    color: root.cardHighlighted ? "#BFE4DC" : "#8DA19A"
                                     font.family: theme.fontFamily
                                     font.pixelSize: 30
                                     font.weight: Font.Medium
@@ -938,7 +952,7 @@ Item {
                                                              - heroHeaderLabelText.width - 28))
                                     text: root.heroHeaderChannel
                                     textFormat: Text.PlainText
-                                    color: "#98A9A3"
+                                    color: root.cardHighlighted ? "#98A9A3" : "#6F827B"
                                     font.family: theme.fontFamily
                                     font.pixelSize: 26
                                     elide: Text.ElideRight
@@ -999,15 +1013,15 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 14
 
-                                // Headline (`确认下周排期`)
+                                // Headline (`确认下周排期` or quiet standby `暂无新的主动建议`)
                                 Text {
                                     id: heroTitleText
                                     width: parent.width
                                     text: root.heroTitle
                                     textFormat: Text.PlainText
-                                    color: "#F4F5F2"
+                                    color: root.cardHighlighted ? "#F4F5F2" : "#D4DDD9"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 52
+                                    font.pixelSize: root.cardHighlighted ? 52 : 42
                                     font.weight: Font.DemiBold
                                     lineHeight: 1.22
                                     wrapMode: Text.WordWrap
@@ -1026,7 +1040,7 @@ Item {
                                     textFormat: Text.PlainText
                                     color: (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
                                            ? theme.colors.stageError
-                                           : "#C2CCC9"
+                                           : (root.cardHighlighted ? "#C2CCC9" : "#8FA09A")
                                     font.family: theme.fontFamily
                                     font.pixelSize: 30
                                     lineHeight: 1.42
@@ -1127,7 +1141,11 @@ Item {
                                     height: 78
                                     width: Math.max(204, primaryBtnRow.implicitWidth + 72)
                                     radius: 39
-                                    color: primaryBtnArea.pressed ? "#A6DBC9" : "#BDE9DC"
+                                    border.width: root.cardHighlighted ? 0 : 1
+                                    border.color: "#364B44"
+                                    color: root.cardHighlighted
+                                           ? (primaryBtnArea.pressed ? "#A6DBC9" : "#BDE9DC")
+                                           : (primaryBtnArea.pressed ? "#1E2E29" : "#15211D")
                                     opacity: root.offerAcceptBlocked ? 0.65 : 1.0
 
                                     Row {
@@ -1137,7 +1155,7 @@ Item {
 
                                         Text {
                                             text: root.primaryButtonLabel
-                                            color: "#122621"
+                                            color: root.cardHighlighted ? "#122621" : "#C9DDD6"
                                             font.family: theme.fontFamily
                                             font.pixelSize: 32
                                             font.weight: Font.DemiBold
@@ -1147,7 +1165,7 @@ Item {
                                         Text {
                                             visible: !root.offerAcceptBlocked
                                             text: "›"
-                                            color: "#122621"
+                                            color: root.cardHighlighted ? "#122621" : "#C9DDD6"
                                             font.pixelSize: 36
                                             font.weight: Font.DemiBold
                                             anchors.verticalCenter: parent.verticalCenter

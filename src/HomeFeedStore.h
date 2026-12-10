@@ -27,6 +27,7 @@ class HomeFeedStore : public QObject
     Q_PROPERTY(bool hasHelpers READ hasHelpers NOTIFY feedChanged)
     Q_PROPERTY(bool helperPresenceKnown READ helperPresenceKnown NOTIFY feedChanged)
     Q_PROPERTY(bool desktopConnected READ desktopConnected NOTIFY feedChanged)
+    Q_PROPERTY(bool desktopConnectionKnown READ desktopConnectionKnown NOTIFY feedChanged)
     Q_PROPERTY(bool offerActionPending READ offerActionPending NOTIFY offerActionChanged)
     Q_PROPERTY(QString offerActionError READ offerActionError NOTIFY offerActionChanged)
     Q_PROPERTY(QString noticeBusyId READ noticeBusyId NOTIFY noticeActionChanged)
@@ -56,6 +57,7 @@ public:
     bool hasHelpers() const { return m_hasHelpers; }
     bool helperPresenceKnown() const { return m_helperPresenceKnown; }
     bool desktopConnected() const { return m_desktopConnected; }
+    bool desktopConnectionKnown() const { return m_desktopConnectionKnown; }
 
     bool offerActionPending() const { return m_offerActionInFlight && m_offerActionEpoch == m_accountEpoch; }
     QString offerActionError() const { return m_offerActionError; }
@@ -107,6 +109,7 @@ private:
     bool m_hasHelpers = false;
     bool m_helperPresenceKnown = false;
     bool m_desktopConnected = false;
+    bool m_desktopConnectionKnown = false;
 
     bool m_offerActionInFlight = false;
     QString m_offerActionId;

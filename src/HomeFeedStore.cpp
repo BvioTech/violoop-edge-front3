@@ -574,7 +574,9 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
             nextHasHelpers = true;
         }
     }
-    const bool nextConnected = obj.value(QLatin1String("desktopConnected")).toBool(m_desktopConnected);
+    const QJsonValue connectedVal = obj.value(QLatin1String("desktopConnected"));
+    const bool nextConnectedKnown = connectedVal.isBool();
+    const bool nextConnected = nextConnectedKnown ? connectedVal.toBool() : false;
     const bool offerChanged = (nextOffer != m_offer);
     const bool changed = offerChanged
         || (m_accountId != prevAccountId)
@@ -585,7 +587,8 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
         || (nextLastReadMap != m_lastReadNotice)
         || (nextHasHelpers != m_hasHelpers)
         || (nextHelperPresenceKnown != m_helperPresenceKnown)
-        || (nextConnected != m_desktopConnected);
+        || (nextConnected != m_desktopConnected)
+        || (nextConnectedKnown != m_desktopConnectionKnown);
 
     if (offerChanged
         && (nextOffer.value(QStringLiteral("id")) != m_offer.value(QStringLiteral("id"))
@@ -605,6 +608,7 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
     m_hasHelpers = nextHasHelpers;
     m_helperPresenceKnown = nextHelperPresenceKnown;
     m_desktopConnected = nextConnected;
+    m_desktopConnectionKnown = nextConnectedKnown;
 
     if (changed)
         emit feedChanged();
