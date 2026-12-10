@@ -874,8 +874,10 @@ Item {
                     Rectangle {
                         id: proactiveCard
                         width: parent.width
-                        implicitHeight: proactiveCardCol.implicitHeight + 60
-                        height: Math.max(0, Math.min(proactiveBand.height - 28, implicitHeight))
+                        // Lock card height across standby, offer, reply, and task states
+                        // so transitions never jump or flicker vertically, while leaving
+                        // room for a 2-line headline + 2-line offer preview on 1080x1080.
+                        height: Math.max(0, Math.min(392, proactiveBand.height - 28))
                         radius: 32
                         border.width: 1
                         border.color: root.cardHighlighted ? "#488274" : "#263530"
@@ -896,20 +898,20 @@ Item {
                             color: root.cardHighlighted ? "#3381D8D7" : "#16FFFFFF"
                         }
 
-                        Column {
-                            id: proactiveCardCol
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
+                        Item {
+                            id: proactiveCardInner
+                            anchors.fill: parent
                             anchors.leftMargin: 38
                             anchors.rightMargin: 38
                             anchors.topMargin: 30
-                            spacing: 20
+                            anchors.bottomMargin: 28
 
                         // Top header strip inside card: [SignalGlyph + label] ...... [台账 ›]
                         Item {
                             id: heroTopBar
-                            width: parent.width
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
                             height: 40
 
                             Row {
@@ -1001,9 +1003,12 @@ Item {
 
                         // Card main content: Left copy + Right CTA & feedback
                         Item {
-                            width: parent.width
-                            implicitHeight: Math.max(heroLeftCol.implicitHeight, heroRightActions.implicitHeight)
-                            height: implicitHeight
+                            id: heroContentArea
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: heroTopBar.bottom
+                            anchors.topMargin: 16
+                            anchors.bottom: parent.bottom
 
                             Column {
                                 id: heroLeftCol
@@ -1031,8 +1036,7 @@ Item {
 
                                 // Body copy (`讨论里提了三个时间。要我起草一条消息确认吗？`)
                                 // Dynamically cap offer lines to the exact remaining height inside
-                                // `proactiveBand` so long 2-line titles + offers never spill into
-                                // the clock hero or bottom schedule strip.
+                                // `heroContentArea` so long 2-line titles + offers never clip.
                                 Text {
                                     visible: root.heroBody.length > 0
                                     width: parent.width
@@ -1046,7 +1050,7 @@ Item {
                                     lineHeight: 1.42
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: {
-                                        const avail = proactiveBand.height - 174 - heroTitleText.implicitHeight
+                                        const avail = heroContentArea.height - heroTitleText.implicitHeight - 14
                                         const cap = root.heroMode === "offer" ? 4 : 2
                                         return Math.max(1, Math.min(cap, Math.floor(avail / 44)))
                                     }
@@ -1086,7 +1090,7 @@ Item {
                                             wrapMode: Text.WordWrap
                                             maximumLineCount: {
                                                 const extraFile = (root.liveReply && root.liveReply.fileName && root.liveReply.fileName.length > 0) ? 48 : 0
-                                                const avail = proactiveBand.height - 174 - heroTitleText.implicitHeight - extraFile
+                                                const avail = heroContentArea.height - heroTitleText.implicitHeight - 14 - extraFile
                                                 return avail >= 84 ? 2 : 1
                                             }
                                             elide: Text.ElideRight
