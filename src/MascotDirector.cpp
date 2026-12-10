@@ -85,7 +85,6 @@ bool MascotDirector::cue(Cue cue)
     const QString clip = cue == TouchMiddle ? clips.at(m_touchMiddleCount++ % clips.size()) : clips.first();
     m_interruptible = cue == Welcome;
     start(Reacting, clip, false, true);
-    updateSteadyLamp();
     return true;
 }
 
@@ -108,34 +107,12 @@ void MascotDirector::stageDetached()
     m_mode = Stopped;
     m_clip.clear();
     m_timer.stop();
-    resolve();
 }
 
 // The one place where the clip is decided. Called after anything that
 // could change the answer; does nothing when the answer is what is
 // already playing.
 void MascotDirector::resolve()
-{
-    resolveClip();
-    updateSteadyLamp();
-}
-
-void MascotDirector::updateSteadyLamp()
-{
-    const QString waitingClip = m_catalog.conditionClips.value(conditionKey(WaitingUser));
-    const bool borrowingWaitingClip = !waitingClip.isEmpty() && m_clip == waitingClip;
-    const bool steady = borrowingWaitingClip && m_mode == FollowingCondition && !m_conditions.isEmpty()
-        && ((m_conditions.firstKey() == Conversation
-             && (m_conditions.first() == QLatin1String("listening")
-                 || m_conditions.first() == QLatin1String("preparing")))
-            || m_conditions.firstKey() == LocalCall);
-    if (steady != m_steadyLamp) {
-        m_steadyLamp = steady;
-        emit steadyLampChanged();
-    }
-}
-
-void MascotDirector::resolveClip()
 {
     if (!m_attached || m_catalog.idleBase.isEmpty())
         return;
@@ -211,7 +188,7 @@ MascotDirector::Choice MascotDirector::conditionChoice(Condition condition)
     } else if (condition == Conversation) {
         const QString phase = m_conditions.value(Conversation);
         if (phase == QLatin1String("listening") || phase == QLatin1String("preparing")) {
-            choice.clip = listeningClip();
+            choice.clip = m_catalog.conditionClips.value(QStringLiteral("listening"));
         } else if (phase == QLatin1String("thinking")) {
             if (m_conditions.contains(Working))
                 choice.clip = workClip(m_conditions.value(Working));
@@ -230,7 +207,7 @@ MascotDirector::Choice MascotDirector::conditionChoice(Condition condition)
         if (choice.clip.isEmpty())
             choice.clip = m_catalog.idleBase;
     } else if (condition == LocalCall) {
-        choice.clip = listeningClip();
+        choice.clip = m_catalog.conditionClips.value(QStringLiteral("listening"));
         if (choice.clip.isEmpty())
             choice.clip = m_catalog.idleBase;
     } else {
@@ -244,14 +221,6 @@ MascotDirector::Choice MascotDirector::conditionChoice(Condition condition)
     if (!m_durations.contains(choice.clip))
         choice = { m_catalog.idleBase, true, QString() };
     return choice;
-}
-
-QString MascotDirector::listeningClip() const
-{
-    const QString clip = m_catalog.conditionClips.value(QStringLiteral("listening"));
-    if (!clip.isEmpty())
-        return clip;
-    return m_catalog.conditionClips.value(conditionKey(WaitingUser));
 }
 
 QString MascotDirector::workClip(const QString &goal)

@@ -69,17 +69,10 @@
 
   - **对话**：实时语音会话的相位（`realtime:state` 事件和
     `GET /audio/realtime/status` 快照）。准备（`connecting`）和聆听
-    （`listening`）→ 优先播放专用的 `listening` 动画（自带常亮青灯），
-    模型缺少该段时回退到 `waiting_user` 并把灯盖成青色常亮（见下）；
+    （`listening`）→ 播放专用 `listening` 动画（自带常亮青灯）；
     思考（`thinking`）→ 有目标在跑用目标工作动画，否则用 `idle.coding`；
-    跑工具（`working`）→ 工作动画；回答（`speaking`）→ 优先播放专用的
-    `speaking` 动画，缺少时回退到待机动画。对话期间不响应触摸，也不撒花。
-- 回退聆听时的青灯：仅当旧模型缺少 `listening` 动画而借用 `waiting_user`
-  时启用。`waiting_user` 自带橘红慢呼吸灯，意思是"需要你批准"，聆听不是
-  这个意思。导演此时把 `steadyLamp` 置真，`MascotScene.qml` 据此不管动画
-  怎么切灯带，只显示青色 4 档那一组，灯光、脸和玻璃用的亮度/色温也按常态
-  算。灯带各组靠节点位置上的标记识别（和设计师的 `qt/VioModel.qml` 同一
-  约定）。
+    跑工具（`working`）→ 工作动画；回答（`speaking`）→ 播放专用
+    `speaking` 动画。对话期间不响应触摸，也不撒花。
 - 想不开语音会话就看某个对话相位：环境变量
   `EDGE_KIOSK_MASCOT_CONVERSATION=listening`（见
   `../packaging/etc/violoop/kiosk-qt`）。
@@ -314,11 +307,10 @@ dev1 真屏实测（2026-11-17 和 18，weston，MSAA High，`PerfRecorder` 每�
 
 灯位、三张 HDR（`visor-studio.hdr`、`display-studio.hdr`、`optical-studio.hdr`）、玻璃着色器（`canopy.frag`）和节点标记（`z = 12.125 / 12.176 / 0.000312`）与上一版完全一致。盒子端保留现有的 `ListeningWaveItem` 与 `ground.frag` 声波光晕。
 
-接入时的改动（`../assets/away/actions.json`、`../src/MascotDirector.cpp`）：
+接入时的改动（`../assets/away/actions.json`、`../src/MascotDirector.cpp`、`../qml/MascotScene.qml`）：
 
 - `actions.json` 的 `conditions` 新增 `"listening": "listening"` 与 `"speaking": "speaking"`；同时对齐桌宠 `DESKTOP_REST_ACTIONS`，从 `idle.interludes` 移除大位移的 `idle.wandering`（横向 ±1.76 m）与 `idle.jumping`（上跳 +0.54 m），避免待机轮播时飘出或顶出首页小窗。
-- `MascotDirector` 在 `Conversation("preparing" / "listening")` 与 `LocalCall` 下优先播放 `listening`，`Conversation("speaking")` 优先播放 `speaking`；若加载的模型缺少对应片段，仍回退到 `waiting_user`（配合 `steadyLamp` 常亮青灯）和 `idle.default`。
-- `updateSteadyLamp()` 改为仅在借用 `waiting_user` 片段时置真，播放原生 `listening` 时不再强行拆移灯带网格。
+- `MascotDirector` 在 `Conversation("preparing" / "listening")` 与 `LocalCall` 下播放 `listening`，`Conversation("speaking")` 下播放 `speaking`，并移除了原用于借用 `waiting_user` 的 `steadyLamp` 覆写逻辑。
 
 ## 实现这个需求还要做的事
 
