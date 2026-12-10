@@ -229,7 +229,15 @@ QtObject {
     readonly property string ledgerSourceProactive: zh ? "主动建议" : "Proactive"
     readonly property string ledgerSourceTask: zh ? "主动任务" : "Task"
     readonly property string ledgerSourceAgent: zh ? "助手" : "Agent"
-    readonly property string ledgerViewDetail: zh ? "查看结果" : "View result"
+    readonly property string ledgerViewDetail: zh ? "查看详情" : "View details"
+    readonly property string ledgerBack: zh ? "返回台账" : "Ledger"
+    readonly property string ledgerFilterEmpty: zh ? "当前分类下暂无记录。" : "No items in this category."
+
+    function ledgerCountLabel(count) {
+        if (zh)
+            return count + " 项"
+        return count === 1 ? "1 item" : (count + " items")
+    }
 
     function formatLedgerTime(ms) {
         if (!ms || ms <= 0)

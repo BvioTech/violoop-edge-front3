@@ -100,6 +100,21 @@ ApplicationWindow {
             id: stage
             anchors.fill: parent
 
+            // Consumer pages share HomePage's ultra-slim ambient status bar and
+            // full-bleed AMOLED backdrop (painting seamlessly behind AppHeader);
+            // dev / factory-test / debug pages keep the full hardware diagnostic
+            // header strip above pageLoader.
+            readonly property bool ambientChrome: nav.depth === 1
+                || nav.currentPage === "CommitmentPage.qml"
+                || nav.currentPage === "TaskStagePage.qml"
+            readonly property bool fullBleedSubPage: nav.depth > 1
+                && (nav.currentPage === "CommitmentPage.qml"
+                    || nav.currentPage === "TaskStagePage.qml")
+            readonly property bool subPageModalOpen: stage.fullBleedSubPage
+                && pageLoader.status === Loader.Ready
+                && pageLoader.item !== null
+                && pageLoader.item.modalOverlayOpen === true
+
             // The home page is the bottom of nav's stack (depth 1). It is
             // created once and only hidden while another page is up, not
             // loaded through the Loader like the rest: its 3D model takes
@@ -120,7 +135,7 @@ ApplicationWindow {
                 id: pageLoader
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.top: header.bottom
+                anchors.top: stage.fullBleedSubPage ? parent.top : header.bottom
                 anchors.bottom: parent.bottom
                 source: nav.depth > 1 ? nav.currentPage : ""
                 onSourceChanged: {
@@ -133,19 +148,28 @@ ApplicationWindow {
                 }
             }
 
-            // edge-front2's shared header band: 112 px, status glyphs on the
-            // left (AppHeader/StatusGlyph), device pill on the right, over
-            // the page background - not a separate darker strip. Smoothly
-            // fades and lifts away via a Translate transform (keeping
-            // header.bottom stable for pageLoader) as the mascot zooms in.
+            Binding {
+                target: pageLoader.item
+                property: "topInset"
+                value: header.height
+                when: pageLoader.status === Loader.Ready && stage.fullBleedSubPage
+            }
+
+            // Shared header band: 76 px ambient status bar on HomePage and
+            // consumer sub-pages (CommitmentPage / TaskStagePage), or 112 px
+            // hardware diagnostic header on Dev/Test/Debug pages. Smoothly
+            // fades and lifts away via a Translate transform as the mascot
+            // zooms in, and hides when a fullscreen modal reader is open.
             AppHeader {
                 id: header
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
                 height: implicitHeight
-                showClock: nav.depth === 1
-                opacity: nav.depth === 1 ? (homePage.modalOverlayOpen ? 0.0 : homePage.homeUiOpacity) : 1.0
+                showClock: stage.ambientChrome
+                opacity: nav.depth === 1
+                         ? (homePage.modalOverlayOpen ? 0.0 : homePage.homeUiOpacity)
+                         : (stage.subPageModalOpen ? 0.0 : 1.0)
                 visible: opacity > 0.001
                 devEntryEnabled: nav.depth === 1 && !homePage.modalOverlayOpen && !homePage.mascotFullscreen && homePage.fullscreenProgress < 0.05
                 onDevMenuRequested: nav.push("DevMenuPage.qml")

@@ -8,6 +8,8 @@ Rectangle {
     id: root
     color: theme.colors.stageSurface
 
+    property int topInset: 0
+    readonly property bool modalOverlayOpen: false
     property string selectedFilter: "all"
     property string expandedSessionId: ""
     property string pendingScrollSessionId: ""
@@ -161,10 +163,25 @@ Rectangle {
         }
     }
 
+    // Subtle top-left cyan ambient wash matching HomePage's AMOLED surface
+    Rectangle {
+        x: -120
+        y: -140
+        width: 760
+        height: 580
+        radius: 380
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#1B81D8D7" }
+            GradientStop { position: 0.65; color: "#0681D8D7" }
+            GradientStop { position: 1.0; color: "#00000000" }
+        }
+    }
+
     Column {
         anchors.fill: parent
-        anchors.leftMargin: 48
-        anchors.rightMargin: 48
+        anchors.topMargin: root.topInset
+        anchors.leftMargin: 56
+        anchors.rightMargin: 56
 
         // Top header bar (back arrow + title + bottom hairline)
         Item {

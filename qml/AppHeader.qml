@@ -1,11 +1,11 @@
 import QtQuick
 
 // Shared kiosk header.
-// - On HomePage (`showClock: true`), renders an ultra-slim ambient status bar
-//   (compact WiFi + Cloud + device selector pill on the top right, no bottom
-//   hairline) so the Hero Clock & 3D Vio stage owns the top of the screen.
-// - On sub-pages (`showClock: false`), keeps the full hardware status cluster
-//   on the left and the device pill on the right.
+// - On HomePage and consumer sub-pages (`showClock: true`), renders an
+//   ultra-slim ambient status bar (compact WiFi + Cloud + device pill on the
+//   top right, no bottom hairline) matching HomePage's AMOLED surface.
+// - On Dev/Test/Debug pages (`showClock: false`), keeps the full hardware
+//   status cluster on the left and the device pill on the right.
 Item {
     id: root
 
