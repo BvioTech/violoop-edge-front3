@@ -68,10 +68,10 @@ Item {
     // wall-phone shortcut on the right, visually centered on the same axis
     // above the UX-proportioned proactive card.
     readonly property int homeGutter: 56
-    readonly property int heroStageHeight: 284
-    readonly property int mascotSlotSize: 292
-    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 138
-    readonly property real mascotSlotRestY: root.topInset - 4
+    readonly property int heroStageHeight: 316
+    readonly property int mascotSlotSize: 324
+    readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 134
+    readonly property real mascotSlotRestY: root.topInset - 2
 
     // Smooth GPU 2D hero transform from the resting home slot to full screen.
     readonly property real heroStartScale: root.height > 0
@@ -715,14 +715,14 @@ Item {
                             textFormat: Text.PlainText
                             color: "#9CCBC2"
                             font.family: theme.fontFamily
-                            font.pixelSize: 34
+                            font.pixelSize: 36
                             font.weight: Font.Medium
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Rectangle {
                             width: 2
-                            height: 24
+                            height: 26
                             radius: 1
                             color: "#3A524D"
                             anchors.verticalCenter: parent.verticalCenter
@@ -733,7 +733,7 @@ Item {
                             textFormat: Text.PlainText
                             color: "#A4B1AC"
                             font.family: theme.fontFamily
-                            font.pixelSize: 34
+                            font.pixelSize: 36
                             font.weight: Font.Medium
                             anchors.verticalCenter: parent.verticalCenter
                         }
@@ -751,7 +751,7 @@ Item {
                             textFormat: Text.PlainText
                             color: "#F5F7F5"
                             font.family: theme.fontFamily
-                            font.pixelSize: 148
+                            font.pixelSize: 160
                             font.weight: Font.DemiBold
                             font.letterSpacing: 1.0
                         }
@@ -761,7 +761,7 @@ Item {
                             textFormat: Text.PlainText
                             color: "#9FE3DB"
                             font.family: theme.fontFamily
-                            font.pixelSize: 140
+                            font.pixelSize: 152
                             font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.verticalCenterOffset: -10
@@ -772,7 +772,7 @@ Item {
                             textFormat: Text.PlainText
                             color: "#F5F7F5"
                             font.family: theme.fontFamily
-                            font.pixelSize: 148
+                            font.pixelSize: 160
                             font.weight: Font.DemiBold
                             font.letterSpacing: 1.0
                         }
@@ -800,7 +800,7 @@ Item {
                     id: homeWallPhoneShortcut
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.topMargin: 20
+                    anchors.topMargin: 36
                     width: 96
                     height: 191
                     opacity: homeWallPhoneArea.pressed ? 0.78 : 1.0
@@ -867,8 +867,7 @@ Item {
                     id: proactiveHero
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.topMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
                     height: proactiveCard.height
 
                     Rectangle {
@@ -876,8 +875,9 @@ Item {
                         width: parent.width
                         // Lock card height across standby, offer, reply, and task states
                         // so transitions never jump or flicker vertically, while leaving
-                        // room for a 2-line headline + 2-line offer preview on 1080x1080.
-                        height: Math.max(0, Math.min(392, proactiveBand.height - 28))
+                        // generous vertical space for the hero clock/mascot above and
+                        // schedule messages below.
+                        height: Math.max(0, Math.min(316, proactiveBand.height - 32))
                         radius: 32
                         border.width: 1
                         border.color: root.cardHighlighted ? "#488274" : "#263530"
@@ -903,8 +903,8 @@ Item {
                             anchors.fill: parent
                             anchors.leftMargin: 38
                             anchors.rightMargin: 38
-                            anchors.topMargin: 30
-                            anchors.bottomMargin: 28
+                            anchors.topMargin: 24
+                            anchors.bottomMargin: 24
 
                         // Top header strip inside card: [SignalGlyph + label] ...... [台账 ›]
                         Item {
@@ -1007,8 +1007,14 @@ Item {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.top: heroTopBar.bottom
-                            anchors.topMargin: 16
+                            anchors.topMargin: 14
                             anchors.bottom: parent.bottom
+
+                            FontMetrics {
+                                id: heroBodyMetrics
+                                font.family: theme.fontFamily
+                                font.pixelSize: 28
+                            }
 
                             Column {
                                 id: heroLeftCol
@@ -1016,7 +1022,7 @@ Item {
                                 anchors.right: heroRightActions.left
                                 anchors.rightMargin: 32
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 14
+                                spacing: 12
 
                                 // Headline (`确认下周排期` or quiet standby `暂无新的主动建议`)
                                 Text {
@@ -1026,9 +1032,9 @@ Item {
                                     textFormat: Text.PlainText
                                     color: root.cardHighlighted ? "#F4F5F2" : "#D4DDD9"
                                     font.family: theme.fontFamily
-                                    font.pixelSize: root.cardHighlighted ? 52 : 42
+                                    font.pixelSize: root.cardHighlighted ? 46 : 40
                                     font.weight: Font.DemiBold
-                                    lineHeight: 1.22
+                                    lineHeight: 1.2
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 2
                                     elide: Text.ElideRight
@@ -1046,13 +1052,14 @@ Item {
                                            ? theme.colors.stageError
                                            : (root.cardHighlighted ? "#C2CCC9" : "#8FA09A")
                                     font.family: theme.fontFamily
-                                    font.pixelSize: 30
-                                    lineHeight: 1.42
+                                    font.pixelSize: 28
+                                    lineHeight: 1.38
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: {
-                                        const avail = heroContentArea.height - heroTitleText.implicitHeight - 14
-                                        const cap = root.heroMode === "offer" ? 4 : 2
-                                        return Math.max(1, Math.min(cap, Math.floor(avail / 44)))
+                                        const avail = heroContentArea.height - heroTitleText.implicitHeight - 12
+                                        const step = Math.max(44, Math.ceil(heroBodyMetrics.height * 1.38))
+                                        const cap = root.heroMode === "offer" ? 3 : 2
+                                        return Math.max(1, Math.min(cap, Math.floor(avail / step)))
                                     }
                                     elide: Text.ElideRight
                                 }
@@ -1089,9 +1096,10 @@ Item {
                                             font.pixelSize: 28
                                             wrapMode: Text.WordWrap
                                             maximumLineCount: {
-                                                const extraFile = (root.liveReply && root.liveReply.fileName && root.liveReply.fileName.length > 0) ? 48 : 0
-                                                const avail = heroContentArea.height - heroTitleText.implicitHeight - 14 - extraFile
-                                                return avail >= 84 ? 2 : 1
+                                                const lineH = Math.max(36, Math.ceil(heroBodyMetrics.height))
+                                                const extraFile = (root.liveReply && root.liveReply.fileName && root.liveReply.fileName.length > 0) ? (lineH + 8) : 0
+                                                const avail = heroContentArea.height - heroTitleText.implicitHeight - 12 - extraFile
+                                                return avail >= (lineH * 2) ? 2 : 1
                                             }
                                             elide: Text.ElideRight
                                         }
@@ -1349,7 +1357,7 @@ Item {
 
                     Item {
                         width: parent.width
-                        implicitHeight: Math.max(236, helperSetupInner.implicitHeight + 68)
+                        implicitHeight: Math.max(280, helperSetupInner.implicitHeight + 76)
                         height: implicitHeight
 
                         Column {
@@ -1470,7 +1478,7 @@ Item {
 
                     Item {
                         width: parent.width
-                        implicitHeight: Math.max(236, helperSummaryCol.implicitHeight + 68)
+                        implicitHeight: Math.max(280, helperSummaryCol.implicitHeight + 76)
                         height: implicitHeight
                         opacity: helperStripArea.pressed ? 0.72 : 1.0
                         Behavior on opacity { NumberAnimation { duration: 100 } }
@@ -1666,7 +1674,7 @@ Item {
 
                     Item {
                         width: parent.width
-                        implicitHeight: Math.max(236, standbySummaryCol.implicitHeight + 68)
+                        implicitHeight: Math.max(280, standbySummaryCol.implicitHeight + 76)
                         height: implicitHeight
                         opacity: (standbyStripArea.pressed && scheduleStandbySection.canReview) ? 0.72 : 1.0
                         Behavior on opacity { NumberAnimation { duration: 100 } }
