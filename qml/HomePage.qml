@@ -68,10 +68,10 @@ Item {
     // wall-phone shortcut on the right, visually centered on the same axis
     // above the UX-proportioned proactive card.
     readonly property int homeGutter: 56
-    readonly property int heroStageHeight: 304
-    readonly property int mascotSlotSize: 304
+    readonly property int heroStageHeight: 284
+    readonly property int mascotSlotSize: 292
     readonly property real mascotSlotRestX: root.width - root.homeGutter - root.mascotSlotSize - 138
-    readonly property real mascotSlotRestY: root.topInset + 2
+    readonly property real mascotSlotRestY: root.topInset - 4
 
     // Smooth GPU 2D hero transform from the resting home slot to full screen.
     readonly property real heroStartScale: root.height > 0
@@ -668,7 +668,7 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: root.homeGutter
             anchors.rightMargin: root.homeGutter
-            anchors.bottomMargin: 32
+            anchors.bottomMargin: 28
 
             // ── Zone 1: Upper Hero Stage (Date + 148px Clock | 3D Vio + Wall Phone) ──
             Item {
@@ -786,7 +786,7 @@ Item {
                     id: homeWallPhoneShortcut
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.topMargin: 28
+                    anchors.topMargin: 20
                     width: 96
                     height: 191
                     opacity: homeWallPhoneArea.pressed ? 0.78 : 1.0
@@ -840,7 +840,7 @@ Item {
                 }
             }
 
-            // ── Zone 2: Recessed Glass Proactive Action Card (centered cleanly between Hero & Footer) ──
+            // ── Zone 2: Recessed Glass Proactive Action Card (anchored higher below Hero) ──
             Item {
                 id: proactiveBand
                 anchors.left: parent.left
@@ -853,15 +853,16 @@ Item {
                     id: proactiveHero
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.top: parent.top
+                    anchors.topMargin: 16
                     height: proactiveCard.height
 
                     Rectangle {
                         id: proactiveCard
                         width: parent.width
                         implicitHeight: proactiveCardCol.implicitHeight + 60
-                        height: proactiveBand.height > 120
-                                ? Math.min(proactiveBand.height - 12, implicitHeight)
+                        height: proactiveBand.height > 140
+                                ? Math.min(proactiveBand.height - 28, implicitHeight)
                                 : implicitHeight
                         radius: 32
                         border.width: 1
@@ -1033,7 +1034,7 @@ Item {
                                     lineHeight: 1.42
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: {
-                                        const avail = proactiveBand.height - 158 - heroTitleText.implicitHeight
+                                        const avail = proactiveBand.height - 174 - heroTitleText.implicitHeight
                                         const cap = root.heroMode === "offer" ? 4 : 2
                                         return Math.max(1, Math.min(cap, Math.floor(avail / 44)))
                                     }
@@ -1071,7 +1072,11 @@ Item {
                                             font.family: theme.fontFamily
                                             font.pixelSize: 28
                                             wrapMode: Text.WordWrap
-                                            maximumLineCount: 2
+                                            maximumLineCount: {
+                                                const extraFile = (root.liveReply && root.liveReply.fileName && root.liveReply.fileName.length > 0) ? 48 : 0
+                                                const avail = proactiveBand.height - 174 - heroTitleText.implicitHeight - extraFile
+                                                return avail >= 84 ? 2 : 1
+                                            }
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -1197,10 +1202,13 @@ Item {
                             }
 
                                 // Inline popover for feedback options (`与我相关` / `与我无关`).
+                                // Flip downward while the home voice call pill is visible above the card
+                                // so the popover never overlaps the hang-up pill.
                                 Rectangle {
                                     id: feedbackPopover
                                     readonly property bool openAbove:
-                                        (proactiveBand.y + proactiveHero.y + 94) >= (implicitHeight + 16)
+                                        !homeVoicePillClip.visible
+                                        && (proactiveBand.y + proactiveHero.y + 94) >= (implicitHeight + 16)
                                 visible: root.feedbackMenuOpen && root.offerAwaitingChoice
                                 anchors.right: parent.right
                                 y: openAbove
@@ -1315,16 +1323,15 @@ Item {
 
                     Item {
                         width: parent.width
-                        implicitHeight: helperSetupInner.implicitHeight + 44
+                        implicitHeight: Math.max(236, helperSetupInner.implicitHeight + 68)
                         height: implicitHeight
 
                         Column {
                             id: helperSetupInner
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.topMargin: 26
-                            spacing: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 20
 
                             Row {
                                 spacing: 14
@@ -1437,7 +1444,7 @@ Item {
 
                     Item {
                         width: parent.width
-                        implicitHeight: helperSummaryCol.implicitHeight + 34
+                        implicitHeight: Math.max(236, helperSummaryCol.implicitHeight + 68)
                         height: implicitHeight
                         opacity: helperStripArea.pressed ? 0.72 : 1.0
                         Behavior on opacity { NumberAnimation { duration: 100 } }
@@ -1446,9 +1453,8 @@ Item {
                             id: helperSummaryCol
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.topMargin: 24
-                            spacing: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 20
 
                             // Meta row: [• 日程消息] [source] [N 条未读] ...... [今天 16:00]
                             Item {
@@ -1544,7 +1550,7 @@ Item {
                                     anchors.right: helperChevron.left
                                     anchors.rightMargin: 24
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 8
+                                    spacing: 12
 
                                     Text {
                                         width: parent.width
@@ -1567,8 +1573,10 @@ Item {
                                         color: "#8E9C96"
                                         font.family: theme.fontFamily
                                         font.pixelSize: 28
+                                        lineHeight: 1.38
+                                        wrapMode: Text.WordWrap
                                         elide: Text.ElideRight
-                                        maximumLineCount: 1
+                                        maximumLineCount: 2
                                     }
                                 }
 
@@ -1632,7 +1640,7 @@ Item {
 
                     Item {
                         width: parent.width
-                        implicitHeight: standbySummaryCol.implicitHeight + 34
+                        implicitHeight: Math.max(236, standbySummaryCol.implicitHeight + 68)
                         height: implicitHeight
                         opacity: (standbyStripArea.pressed && scheduleStandbySection.canReview) ? 0.72 : 1.0
                         Behavior on opacity { NumberAnimation { duration: 100 } }
@@ -1641,9 +1649,8 @@ Item {
                             id: standbySummaryCol
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.topMargin: 24
-                            spacing: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 20
 
                             // Meta row: [• 日程消息] [已全部查看] ........ [明天 08:00]
                             Item {
@@ -1716,7 +1723,7 @@ Item {
                                     anchors.right: standbyChevron.visible ? standbyChevron.left : parent.right
                                     anchors.rightMargin: standbyChevron.visible ? 24 : 0
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 8
+                                    spacing: 12
 
                                     Text {
                                         width: parent.width
@@ -1724,7 +1731,7 @@ Item {
                                         textFormat: Text.PlainText
                                         color: "#C6D0CC"
                                         font.family: theme.fontFamily
-                                        font.pixelSize: 42
+                                        font.pixelSize: 44
                                         font.weight: Font.Medium
                                         lineHeight: 1.2
                                         elide: Text.ElideRight
@@ -1737,7 +1744,7 @@ Item {
                                         textFormat: Text.PlainText
                                         color: "#788782"
                                         font.family: theme.fontFamily
-                                        font.pixelSize: 28
+                                        font.pixelSize: 30
                                         elide: Text.ElideRight
                                         maximumLineCount: 1
                                     }
