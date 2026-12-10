@@ -161,8 +161,15 @@ bool ClipPlayer::play(const QString &name, bool loop, int fadeMs)
         qWarning() << "ClipPlayer: no clip named" << name;
         return false;
     }
-    // A fade still in progress simply becomes part of the pose captured
-    // below.
+    // Carry forward any in-progress fade back to rest (properties not animated
+    // by the outgoing clip) before cancelFade() drops them, so a rapid clip
+    // switch never leaves a property (e.g. VioLightCue) stranded mid-fade.
+    QList<Faded> carriedOver;
+    for (const Faded &f : std::as_const(m_faded)) {
+        if (!f.target || f.animatedByNew)
+            continue;
+        carriedOver.append({ f.target, f.property, f.target->property(f.property), false, f.to });
+    }
     cancelFade();
 
     // What is on screen now, for every property a playing clip animates.
@@ -174,6 +181,22 @@ bool ClipPlayer::play(const QString &name, bool loop, int fadeMs)
             for (const Animated &a : animatedProperties(clip.timeline))
                 faded.append({ a.target, a.property, a.target->property(a.property), false, QVariant() });
         }
+        for (const Faded &c : std::as_const(carriedOver)) {
+            const bool alreadyCaptured = std::any_of(faded.cbegin(), faded.cend(), [&](const Faded &f) {
+                return f.target == c.target && f.property == c.property;
+            });
+            if (!alreadyCaptured)
+                faded.append(c);
+        }
+    }
+
+    // Restore carried-over properties to their rest values before enabling the
+    // new clip: if fadeMs <= 0 they snap cleanly to rest; if fadeMs > 0 and the
+    // new clip doesn't animate them, reading f.target->property() below yields
+    // the true rest target instead of the interrupted mid-fade value.
+    for (const Faded &c : std::as_const(carriedOver)) {
+        if (c.target)
+            c.target->setProperty(c.property, c.to);
     }
 
     // Old clip(s) off first - see the header for why the order matters.

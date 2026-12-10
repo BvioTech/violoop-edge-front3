@@ -122,7 +122,9 @@ void MascotDirector::resolve()
 
 void MascotDirector::updateSteadyLamp()
 {
-    const bool steady = m_mode == FollowingCondition && !m_conditions.isEmpty()
+    const QString waitingClip = m_catalog.conditionClips.value(conditionKey(WaitingUser));
+    const bool borrowingWaitingClip = !waitingClip.isEmpty() && m_clip == waitingClip;
+    const bool steady = borrowingWaitingClip && m_mode == FollowingCondition && !m_conditions.isEmpty()
         && ((m_conditions.firstKey() == Conversation
              && (m_conditions.first() == QLatin1String("listening")
                  || m_conditions.first() == QLatin1String("preparing")))
@@ -209,7 +211,7 @@ MascotDirector::Choice MascotDirector::conditionChoice(Condition condition)
     } else if (condition == Conversation) {
         const QString phase = m_conditions.value(Conversation);
         if (phase == QLatin1String("listening") || phase == QLatin1String("preparing")) {
-            choice.clip = m_catalog.conditionClips.value(conditionKey(WaitingUser));
+            choice.clip = listeningClip();
         } else if (phase == QLatin1String("thinking")) {
             if (m_conditions.contains(Working))
                 choice.clip = workClip(m_conditions.value(Working));
@@ -223,12 +225,12 @@ MascotDirector::Choice MascotDirector::conditionChoice(Condition condition)
             else if (!m_catalog.workClips.isEmpty())
                 choice.clip = m_catalog.workClips.at(m_workCursor % m_catalog.workClips.size());
         } else if (phase == QLatin1String("speaking")) {
-            choice.clip = m_catalog.idleBase;
+            choice.clip = m_catalog.conditionClips.value(QStringLiteral("speaking"));
         }
         if (choice.clip.isEmpty())
             choice.clip = m_catalog.idleBase;
     } else if (condition == LocalCall) {
-        choice.clip = m_catalog.conditionClips.value(conditionKey(WaitingUser));
+        choice.clip = listeningClip();
         if (choice.clip.isEmpty())
             choice.clip = m_catalog.idleBase;
     } else {
@@ -242,6 +244,14 @@ MascotDirector::Choice MascotDirector::conditionChoice(Condition condition)
     if (!m_durations.contains(choice.clip))
         choice = { m_catalog.idleBase, true, QString() };
     return choice;
+}
+
+QString MascotDirector::listeningClip() const
+{
+    const QString clip = m_catalog.conditionClips.value(QStringLiteral("listening"));
+    if (!clip.isEmpty())
+        return clip;
+    return m_catalog.conditionClips.value(conditionKey(WaitingUser));
 }
 
 QString MascotDirector::workClip(const QString &goal)

@@ -19,7 +19,9 @@
     "offline": "offline",
     "error": "error",
     "waiting_user": "waiting_user",
-    "thinking": "idle.coding"
+    "thinking": "idle.coding",
+    "listening": "listening",
+    "speaking": "speaking"
   },
   "cues": {
     "welcome": ["welcome"],

@@ -43,7 +43,7 @@ class MascotDirector : public QObject
 {
     Q_OBJECT
     // The lamp is to be steady cyan whatever the playing clip does with
-    // it: see Conversation, "listening".
+    // it: see Conversation, "listening" (fallback when borrowing waiting_user).
     Q_PROPERTY(bool steadyLamp READ steadyLamp NOTIFY steadyLampChanged)
 
 public:
@@ -56,17 +56,20 @@ public:
         // A realtime voice conversation is going on; the context is its
         // phase:
         //   "preparing" / "listening"
-        //                the waiting clip, with the lamp kept steady cyan
-        //                (steadyLamp): the clip's own warm lamp says "your
-        //                approval is needed", and connecting/listening are
-        //                not that.
+        //                the manifest's "listening" clip (which natively carries
+        //                a steady cyan lamp); if the model has no dedicated
+        //                listening clip, falls back to the waiting clip with
+        //                the lamp kept steady cyan (steadyLamp), since
+        //                waiting_user's own warm lamp says "your approval is
+        //                needed".
         //   "thinking"   brief reply generation: the current goal's work clip
         //                if one is already running, otherwise the manifest's
         //                "thinking" clip (holographic code windows), falling
         //                back to the resting clip.
         //   "working"    tool/task execution: a work clip - the current goal's
         //                if there is one, otherwise the next work clip.
-        //   "speaking"   the resting clip (looping cleanly without props).
+        //   "speaking"   the manifest's "speaking" clip, falling back to the
+        //                resting clip (looping cleanly without props).
         // Above everything the backend reports, because the conversation
         // is what the user is in the middle of.
         Conversation,
@@ -156,6 +159,7 @@ private:
     void start(Mode mode, const QString &clip, bool loop, bool timed);
     void onTimeout();
     Choice conditionChoice(Condition condition);
+    QString listeningClip() const;
     QString workClip(const QString &goal);
     QString nextInterlude();
 

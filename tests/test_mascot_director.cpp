@@ -326,6 +326,82 @@ private slots:
         QCOMPARE(f.played().last(), QString("rest"));
     }
 
+    void dedicatedVoiceClipsAndFallback()
+    {
+        const QJsonObject voiceManifest = QJsonDocument::fromJson(R"({
+            "once": ["welcome", "done"],
+            "idle": { "base": "rest" },
+            "work": ["type"],
+            "conditions": {
+                "offline": "offline",
+                "error": "error",
+                "waiting_user": "wait",
+                "thinking": "code",
+                "listening": "listening",
+                "speaking": "speaking"
+            },
+            "cues": { "done": ["done"] }
+        })").object();
+
+        // Model with dedicated listening & speaking clips: plays them directly
+        // without overriding the lamp (listening natively uses the cyan lamp).
+        {
+            MascotDirector director(voiceManifest);
+            QSignalSpy spy(&director, &MascotDirector::directive);
+            const QStringList clips = { "rest", "type", "wait", "code", "listening", "speaking", "done" };
+            QVariantList durations(clips.size(), clipMs);
+            director.stageAttached(clips, durations);
+
+            director.set(MascotDirector::Conversation, "preparing");
+            QCOMPARE(spy.last().at(0).toString(), QString("listening"));
+            QVERIFY(!director.steadyLamp());
+
+            const qsizetype countBeforeListen = spy.size();
+            director.set(MascotDirector::Conversation, "listening");
+            QCOMPARE(spy.size(), countBeforeListen); // carries straight across
+            QVERIFY(!director.steadyLamp());
+
+            director.set(MascotDirector::Conversation, "speaking");
+            QCOMPARE(spy.last().at(0).toString(), QString("speaking"));
+            QVERIFY(!director.steadyLamp());
+
+            director.clear(MascotDirector::Conversation);
+            director.set(MascotDirector::LocalCall);
+            QCOMPARE(spy.last().at(0).toString(), QString("listening"));
+            QVERIFY(!director.steadyLamp());
+
+            director.set(MascotDirector::WaitingUser, "req-1");
+            QCOMPARE(spy.last().at(0).toString(), QString("wait"));
+            QVERIFY(!director.steadyLamp());
+            director.clear(MascotDirector::WaitingUser);
+            QCOMPARE(spy.last().at(0).toString(), QString("listening"));
+            QVERIFY(!director.steadyLamp());
+        }
+
+        // Same manifest against a legacy model lacking listening/speaking clips:
+        // falls back to waiting_user (with steady cyan lamp) and resting clip.
+        {
+            MascotDirector director(voiceManifest);
+            QSignalSpy spy(&director, &MascotDirector::directive);
+            const QStringList legacyClips = { "rest", "type", "wait", "code" };
+            QVariantList durations(legacyClips.size(), clipMs);
+            director.stageAttached(legacyClips, durations);
+
+            director.set(MascotDirector::Conversation, "listening");
+            QCOMPARE(spy.last().at(0).toString(), QString("wait"));
+            QVERIFY(director.steadyLamp());
+
+            director.set(MascotDirector::Conversation, "speaking");
+            QCOMPARE(spy.last().at(0).toString(), QString("rest"));
+            QVERIFY(!director.steadyLamp());
+
+            director.clear(MascotDirector::Conversation);
+            director.set(MascotDirector::LocalCall);
+            QCOMPARE(spy.last().at(0).toString(), QString("wait"));
+            QVERIFY(director.steadyLamp());
+        }
+    }
+
     void manualLoopsWhateverWasPicked()
     {
         Fixture f;

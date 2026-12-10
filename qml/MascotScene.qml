@@ -27,8 +27,8 @@ import EdgeFrontQt.Core
 // Asset: assets/away/VIO_DesktopPet.glb, the designer's mascot model
 // (tracked via git-lfs, see ../.gitattributes). It is a file beside the
 // executable, not a resource inside it - see CMakeLists.txt. Unlike the CesiumMan placeholder it
-// replaced (one walk cycle), it carries 25 clips named by event
-// ("idle.default", "welcome", "touch.left", ...). RuntimeLoader only ever
+// replaced (one walk cycle), it carries 27 clips named by event
+// ("idle.default", "welcome", "listening", "speaking", "touch.left", ...). RuntimeLoader only ever
 // shows the first one by itself; `clips` switches between them. Which
 // event plays which clip is not wired up - see
 // ../docs/user-model-spec.md.
@@ -358,9 +358,9 @@ View3D {
     //
     // steadyLamp overrides the clip: the lamp is steady cyan (step 4)
     // whatever the clip says, and lightPower/warmth - the lights, the
-    // face, the glass - read as the normal state. For the one case where
-    // a clip's motion is wanted without its lamp: the "waiting_user" clip
-    // stands in for listening in a voice conversation, and its warm
+    // face, the glass - read as the normal state. Kept as a fallback for
+    // models without a dedicated "listening" clip, where "waiting_user"
+    // stands in for listening in a voice conversation and its warm
     // breathing lamp means "your approval is needed" (set by the home
     // page from MascotDirector::steadyLamp).
     //
@@ -545,10 +545,12 @@ View3D {
 
     function playClip(clip, loop, fadeMs) {
         // When leaving a clip whose warm lamp was masked by steadyLamp
-        // (e.g. `waiting_user` during connecting/listening), seed lightCue to
-        // the visible steady-cyan state before ClipPlayer captures its fade
-        // start pose so turning steadyLamp off never flashes red-orange.
-        if (steadyLamp && lightCue)
+        // (e.g. `waiting_user` during connecting/listening), or entering
+        // dedicated cyan-lamp voice clips (`listening`/`speaking`) directly
+        // from a warm/offline clip, seed lightCue to steady cyan before
+        // ClipPlayer captures its fade start pose so the face and floor match
+        // the instant cyan lamp switch with no lingering orange/grey tint.
+        if (lightCue && (steadyLamp || clip === "listening" || clip === "speaking"))
             lightCue.position = Qt.vector3d(0.5, 0.0, lightCue.position.z)
         clips.play(clip, loop, fadeMs)
     }
