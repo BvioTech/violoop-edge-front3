@@ -57,6 +57,39 @@ void CommitmentStore::refreshList()
     pollList();
 }
 
+void CommitmentStore::resetForAccountChange()
+{
+    const bool hadState = !m_items.isEmpty() || m_loaded || !m_errorText.isEmpty();
+    m_items.clear();
+    m_loaded = false;
+    m_errorText.clear();
+    if (m_listInFlight) {
+        m_listDiscard = true;
+        if (m_listRunning)
+            m_listQueued = true;
+    } else if (m_listRunning) {
+        pollList();
+    }
+    if (hadState)
+        emit itemsChanged();
+}
+
+void CommitmentStore::setAccountId(const QString &accountId)
+{
+    const QString clean = accountId.trimmed();
+    if (!m_hasAccountId) {
+        m_hasAccountId = true;
+        m_accountId = clean;
+        if (!m_items.isEmpty() || m_loaded || m_listInFlight)
+            resetForAccountChange();
+        return;
+    }
+    if (clean == m_accountId)
+        return;
+    m_accountId = clean;
+    resetForAccountChange();
+}
+
 void CommitmentStore::pollStatus()
 {
     if (!m_statusRunning || m_statusInFlight)
@@ -176,6 +209,7 @@ void CommitmentStore::responseReceived(const QString &path, int statusCode, cons
 
         QVariantMap row;
         row.insert(QStringLiteral("id"), id);
+        row.insert(QStringLiteral("sessionId"), obj.value(QLatin1String("sessionId")).toString().trimmed());
         row.insert(QStringLiteral("fromWho"), obj.value(QLatin1String("fromWho")).toString().trimmed());
         row.insert(QStringLiteral("ask"), ask);
         row.insert(QStringLiteral("kind"), obj.value(QLatin1String("kind")).toString().trimmed().toLower());

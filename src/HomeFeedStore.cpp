@@ -652,15 +652,74 @@ void HomeFeedStore::applyChatHistoryObject(const QJsonObject &obj)
             || m.value(QLatin1String("injected")).toBool(false)) {
             continue;
         }
+        QString turnRole = role;
         QString content = m.value(QLatin1String("content")).toString().trimmed();
         if (content.isEmpty())
             continue;
-        if (role == QLatin1String("assistant"))
+        if (content.startsWith(QLatin1Char('{'))) {
+            QJsonParseError ctrlErr;
+            const QJsonDocument ctrlDoc = QJsonDocument::fromJson(content.toUtf8(), &ctrlErr);
+            if (ctrlErr.error == QJsonParseError::NoError && ctrlDoc.isObject()) {
+                const QJsonObject ctrl = ctrlDoc.object();
+                const QString ctrlType = ctrl.value(QLatin1String("type")).toString();
+                if (ctrlType == QLatin1String("confirmation_response") && role == QLatin1String("user")) {
+                    if (ctrl.value(QLatin1String("cancelledByChatCancel")).toBool(false))
+                        continue;
+                    const QString answer = ctrl.value(QLatin1String("answerDisplay")).toString().trimmed();
+                    const QString fallback = ctrl.value(QLatin1String("answer")).toString().trimmed();
+                    const QString decision = ctrl.value(QLatin1String("decision")).toString().trimmed();
+                    content = !answer.isEmpty() ? answer : (!fallback.isEmpty() ? fallback : decision);
+                    if (content.isEmpty())
+                        continue;
+                } else if (ctrlType == QLatin1String("confirmation_request") && role == QLatin1String("assistant")) {
+                    QStringList prompts;
+                    const QJsonArray questions = ctrl.value(QLatin1String("questions")).toArray();
+                    for (const QJsonValue &qVal : questions) {
+                        const QString q = qVal.toObject().value(QLatin1String("question")).toString().trimmed();
+                        if (!q.isEmpty())
+                            prompts.append(q);
+                    }
+                    QString note;
+                    const QJsonArray toolCalls = ctrl.value(QLatin1String("toolCalls")).toArray();
+                    for (const QJsonValue &tcVal : toolCalls) {
+                        const QString n = tcVal.toObject().value(QLatin1String("input")).toObject()
+                            .value(QLatin1String("note")).toString().trimmed();
+                        if (!n.isEmpty()) {
+                            note = n;
+                            break;
+                        }
+                    }
+                    if (!prompts.isEmpty())
+                        content = prompts.join(QStringLiteral("\n"));
+                    else if (!note.isEmpty())
+                        content = note;
+                    else
+                        content = ctrl.value(QLatin1String("message")).toString().trimmed();
+                    if (content.isEmpty())
+                        continue;
+                } else if (ctrlType == QLatin1String("system_notice")) {
+                    turnRole = QStringLiteral("system");
+                    const QString title = ctrl.value(QLatin1String("title")).toString().trimmed();
+                    const QString body = ctrl.value(QLatin1String("body")).toString().trimmed();
+                    const QString fallback = ctrl.value(QLatin1String("content")).toString().trimmed();
+                    const QString detail = !body.isEmpty() ? body : fallback;
+                    if (!title.isEmpty() && !detail.isEmpty() && detail != title)
+                        content = title + QStringLiteral("\n") + detail;
+                    else if (!title.isEmpty())
+                        content = title;
+                    else
+                        content = detail;
+                    if (content.isEmpty())
+                        continue;
+                }
+            }
+        }
+        if (turnRole == QLatin1String("assistant"))
             content = stripThinkingTags(content);
         if (content.isEmpty())
             continue;
         QVariantMap turn;
-        turn.insert(QStringLiteral("role"), role);
+        turn.insert(QStringLiteral("role"), turnRole);
         turn.insert(QStringLiteral("content"), content);
         messages.append(turn);
     }

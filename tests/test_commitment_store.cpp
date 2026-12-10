@@ -58,6 +58,7 @@ private slots:
                 },
                 {
                     "commitmentId": "c2",
+                    "sessionId": "session_proactive_1",
                     "fromWho": "Alice",
                     "ask": "Confirm schedule",
                     "kind": "reply",
@@ -77,6 +78,7 @@ private slots:
         QCOMPARE(store.items().size(), 2);
         // Sorted newest-first by askedAtMs.
         QCOMPARE(store.items().at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("c2"));
+        QCOMPARE(store.items().at(0).toMap().value(QStringLiteral("sessionId")).toString(), QStringLiteral("session_proactive_1"));
         QCOMPARE(store.items().at(0).toMap().value(QStringLiteral("draftRef")).toString(), QStringLiteral("Tomorrow 3pm works"));
         QCOMPARE(store.items().at(1).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("c1"));
         QCOMPARE(store.items().at(1).toMap().value(QStringLiteral("keywords")).toString(), QStringLiteral("合同 · Q4"));
@@ -88,6 +90,20 @@ private slots:
         store.stopList();
         store.responseReceived(CommitmentStore::listPath(), 200, QStringLiteral(R"({"enabled":true,"data":[]})"));
         QCOMPARE(store.items().size(), 2);
+
+        // Account change immediately clears stale items, discards any in-flight reply,
+        // and queues a fresh fetch under the new account.
+        store.startList();
+        QCOMPARE(getSpy.count(), 3);
+        store.resetForAccountChange();
+        QCOMPARE(store.items().size(), 0);
+        QVERIFY(!store.loaded());
+        store.responseReceived(CommitmentStore::listPath(), 200, QStringLiteral(R"({
+            "enabled": true,
+            "data": [{"commitmentId":"stale-acc-A","ask":"secret","status":"fulfilled","askedAt":1700000010000}]
+        })"));
+        QCOMPARE(store.items().size(), 0);
+        QCOMPARE(getSpy.count(), 4);
     }
 };
 

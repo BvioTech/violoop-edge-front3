@@ -45,6 +45,8 @@ public:
     Q_INVOKABLE void startList();
     Q_INVOKABLE void stopList();
     Q_INVOKABLE void refreshList();
+    Q_INVOKABLE void resetForAccountChange();
+    void setAccountId(const QString &accountId);
 
 public slots:
     void responseReceived(const QString &path, int statusCode, const QString &body);
@@ -76,4 +78,6 @@ private:
     QVariantList m_items;
     bool m_loaded = false;
     QString m_errorText;
+    QString m_accountId;
+    bool m_hasAccountId = false;
 };

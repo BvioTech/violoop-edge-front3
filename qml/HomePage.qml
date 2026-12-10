@@ -2214,6 +2214,7 @@ Item {
                             }
 
                             Text {
+                                visible: modelData.role !== "system"
                                 text: modelData.role === "user" ? i18n.chatRoleUser : "Vio"
                                 color: "#9EB5A9"
                                 font.family: theme.fontFamily

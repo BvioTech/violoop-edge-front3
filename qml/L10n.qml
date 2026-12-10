@@ -214,16 +214,22 @@ QtObject {
     readonly property string ledgerRefreshFailed: zh ? "刷新失败，正在重试…" : "Failed to refresh, retrying…"
     readonly property string ledgerDefaultTitle: zh ? "主动建议" : "Suggestion"
     readonly property string ledgerStatePreparing: zh ? "准备中" : "Preparing"
+    readonly property string ledgerStateRunning: zh ? "执行中" : "Running"
+    readonly property string ledgerStateOffer: zh ? "待确认" : "Pending"
     readonly property string ledgerStateReady: zh ? "已备好" : "Ready"
     readonly property string ledgerStateCompleted: zh ? "已完成" : "Completed"
     readonly property string ledgerStateConfirmed: zh ? "已确认" : "Confirmed"
+    readonly property string ledgerStateFailed: zh ? "失败" : "Failed"
     readonly property string ledgerStateDismissed: zh ? "已忽略" : "Dismissed"
     readonly property string ledgerStateStale: zh ? "已过期" : "Stale"
     readonly property string ledgerStateUnknown: zh ? "状态未知" : "Status unavailable"
     readonly property string ledgerSourceWeChat: zh ? "微信" : "WeChat"
     readonly property string ledgerSourceFeishu: zh ? "飞书" : "Feishu"
     readonly property string ledgerSourceEmail: zh ? "邮件" : "Email"
+    readonly property string ledgerSourceProactive: zh ? "主动建议" : "Proactive"
+    readonly property string ledgerSourceTask: zh ? "主动任务" : "Task"
     readonly property string ledgerSourceAgent: zh ? "助手" : "Agent"
+    readonly property string ledgerViewDetail: zh ? "查看结果" : "View result"
 
     function formatLedgerTime(ms) {
         if (!ms || ms <= 0)

@@ -12,15 +12,89 @@ Rectangle {
         GradientStop { position: 1.0; color: "#070909" }
     }
 
-    Component.onCompleted: commitmentStore.startList()
-    Component.onDestruction: commitmentStore.stopList()
+    property string detailSessionId: ""
+    property string detailTitle: ""
+    property string lastAccountId: homeFeedStore.accountId
+    readonly property bool detailOpen: root.detailSessionId.length > 0 && homeFeedStore.activeChatId === root.detailSessionId
 
-    // Merge real-time PC TabTab drafts (via homeFeedStore) with persisted
-    // `/todo/list` commitments (via commitmentStore), deduplicated by id and
-    // ordered newest-first.
+    function closeDetail() {
+        if (root.detailSessionId.length > 0) {
+            const wasOurs = homeFeedStore.activeChatId === root.detailSessionId
+            root.detailSessionId = ""
+            root.detailTitle = ""
+            if (wasOurs)
+                homeFeedStore.clearActiveChat()
+        }
+    }
+
+    function openDetail(item) {
+        if (!item || !item.sessionId || item.sessionId.length === 0)
+            return
+        root.detailSessionId = item.sessionId
+        root.detailTitle = (item.fromWho && item.fromWho.length > 0)
+            ? item.fromWho
+            : i18n.ledgerDefaultTitle
+        homeFeedStore.loadChatHistory(item.sessionId)
+    }
+
+    Component.onCompleted: commitmentStore.startList()
+    Component.onDestruction: {
+        root.closeDetail()
+        commitmentStore.stopList()
+    }
+
+    Connections {
+        target: homeFeedStore
+        function onFeedChanged() {
+            if (homeFeedStore.accountId !== root.lastAccountId) {
+                root.lastAccountId = homeFeedStore.accountId
+                root.closeDetail()
+            }
+        }
+    }
+
+    // Merge persisted account-scoped proactive handoffs (`/todo/list`),
+    // real-time PC TabTab drafts, and the live active offer (`homeFeedStore`),
+    // deduplicated by id/sessionId and ordered newest-first.
     readonly property var combinedItems: {
         const out = []
         const seen = {}
+        const seenSessions = {}
+        const persisted = commitmentStore.items || []
+        for (let i = 0; i < persisted.length; ++i) {
+            const item = persisted[i]
+            const key = item.id || ("row:" + i)
+            if (seen[key])
+                continue
+            seen[key] = true
+            if (item.sessionId && item.sessionId.length > 0)
+                seenSessions[item.sessionId] = true
+            out.push(item)
+        }
+        if (homeFeedStore.hasOffer) {
+            const o = homeFeedStore.offer
+            const oSid = o.sessionId || ""
+            const oKey = "offer:" + (o.id || "live")
+            if (!seen[oKey] && (oSid.length === 0 || !seenSessions[oSid])) {
+                seen[oKey] = true
+                if (oSid.length > 0)
+                    seenSessions[oSid] = true
+                out.push({
+                    id: oKey,
+                    sessionId: oSid,
+                    fromWho: o.title || i18n.ledgerDefaultTitle,
+                    ask: o.body || o.rationale || "",
+                    kind: "proactive",
+                    status: o.status === "submitted"
+                        ? (o.source === "device_proactive" ? "fulfilled" : "running")
+                        : (o.status || "offer"),
+                    sourceApp: o.recipient || "",
+                    draftRef: o.statusDetail || "",
+                    keywords: "",
+                    askedAtMs: o.updatedAtMs || 0
+                })
+            }
+        }
         const drafts = homeFeedStore.drafts || []
         for (let i = 0; i < drafts.length; ++i) {
             const d = drafts[i]
@@ -30,6 +104,7 @@ Rectangle {
             seen[key] = true
             out.push({
                 id: key,
+                sessionId: "",
                 fromWho: d.label || d.app || "",
                 ask: d.message || d.taskTitle || d.fileName || "",
                 kind: d.fileName && d.fileName.length > 0 ? "file" : "reply",
@@ -39,15 +114,6 @@ Rectangle {
                 keywords: "",
                 askedAtMs: d.stampMs || 0
             })
-        }
-        const persisted = commitmentStore.items || []
-        for (let i = 0; i < persisted.length; ++i) {
-            const item = persisted[i]
-            const key = item.id || ("row:" + i)
-            if (seen[key])
-                continue
-            seen[key] = true
-            out.push(item)
         }
         out.sort(function (a, b) { return (b.askedAtMs || 0) - (a.askedAtMs || 0) })
         return out
@@ -103,7 +169,13 @@ Rectangle {
         switch (status) {
         case "open":
         case "preparing":
+        case "pending":
             return i18n.ledgerStatePreparing
+        case "running":
+            return i18n.ledgerStateRunning
+        case "offer":
+        case "approval":
+            return i18n.ledgerStateOffer
         case "drafted":
         case "ready":
             return i18n.ledgerStateReady
@@ -112,6 +184,9 @@ Rectangle {
             return i18n.ledgerStateCompleted
         case "confirmed":
             return i18n.ledgerStateConfirmed
+        case "failed":
+        case "error":
+            return i18n.ledgerStateFailed
         case "dropped":
         case "dismissed":
             return i18n.ledgerStateDismissed
@@ -153,6 +228,10 @@ Rectangle {
             return i18n.ledgerSourceEmail
         if (sourceApp && sourceApp.length > 0)
             return sourceApp
+        if (kind === "proactive")
+            return i18n.ledgerSourceProactive
+        if (kind === "task")
+            return i18n.ledgerSourceTask
         if (kind && kind.length > 0)
             return kind.toUpperCase()
         return i18n.ledgerSourceAgent
@@ -162,6 +241,7 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: 48
         anchors.rightMargin: 48
+        enabled: !root.detailOpen
 
         // Header matching proactive-ledger.css `.pl-heading`
         Item {
@@ -289,14 +369,22 @@ Rectangle {
                         // Right rounded ledger card (`pl-card`)
                         Rectangle {
                             id: cardRect
+                            readonly property bool canOpen: item.sessionId && item.sessionId.length > 0
                             x: 60
                             width: parent.width - 60
                             implicitHeight: cardCol.implicitHeight + 48
                             height: implicitHeight
                             radius: 20
-                            color: theme.colors.stageCard
+                            color: cardArea.pressed && canOpen ? "#1B2523" : theme.colors.stageCard
                             border.width: 1
-                            border.color: theme.colors.stageRule
+                            border.color: cardArea.pressed && canOpen ? "#3F5952" : theme.colors.stageRule
+
+                            MouseArea {
+                                id: cardArea
+                                anchors.fill: parent
+                                enabled: cardRect.canOpen
+                                onClicked: root.openDetail(item)
+                            }
 
                             Column {
                                 id: cardCol
@@ -338,13 +426,17 @@ Rectangle {
                                             id: sourceBadge
                                             radius: 10
                                             color: theme.colors.stageSourceBg
-                                            width: sourceLabelText.implicitWidth + 22
+                                            width: Math.min(220, sourceLabelText.implicitWidth + 22)
                                             height: sourceLabelText.implicitHeight + 10
                                             anchors.verticalCenter: parent.verticalCenter
 
                                             Text {
                                                 id: sourceLabelText
                                                 anchors.centerIn: parent
+                                                width: Math.min(implicitWidth, Math.max(0, sourceBadge.width - 20))
+                                                horizontalAlignment: Text.AlignHCenter
+                                                elide: Text.ElideRight
+                                                maximumLineCount: 1
                                                 text: root.sourceLabel(item.sourceApp, item.kind)
                                                 textFormat: Text.PlainText
                                                 color: theme.colors.stageSourceText
@@ -433,14 +525,164 @@ Rectangle {
                                     }
                                 }
 
-                                // Footer timestamp (`pl-time`)
-                                Text {
-                                    visible: entryRow.timeText.length > 0
-                                    text: entryRow.timeText
-                                    color: "#98A7A9"
-                                    font.family: theme.fontFamily
-                                    font.pixelSize: 18
+                                // Footer timestamp (`pl-time`) + tap-to-view detail hint
+                                Item {
+                                    visible: entryRow.timeText.length > 0 || cardRect.canOpen
+                                    width: parent.width
+                                    height: 28
+
+                                    Text {
+                                        visible: entryRow.timeText.length > 0
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: entryRow.timeText
+                                        color: "#98A7A9"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 18
+                                    }
+
+                                    Text {
+                                        visible: cardRect.canOpen
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: i18n.ledgerViewDetail + " ›"
+                                        color: "#8ECDC4"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 20
+                                        font.weight: Font.Medium
+                                    }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Fullscreen detail reader for tapped ledger items backed by a session.
+    Rectangle {
+        id: ledgerDetailOverlay
+        z: 10
+        anchors.fill: parent
+        color: "#070A09"
+        visible: root.detailOpen
+
+        // Consume pointer input so taps cannot fall through to underlying cards.
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        Column {
+            id: ledgerDetailCol
+            anchors.fill: parent
+            anchors.leftMargin: 56
+            anchors.rightMargin: 56
+            anchors.topMargin: 28
+            anchors.bottomMargin: 28
+            spacing: 16
+
+            Row {
+                id: ledgerDetailBackRow
+                spacing: 16
+
+                BackArrowButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: root.closeDetail()
+                }
+
+                Text {
+                    text: i18n.backLabel
+                    color: "#C0D8CF"
+                    font.family: theme.fontFamily
+                    font.pixelSize: 24
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -10
+                        onClicked: root.closeDetail()
+                    }
+                }
+            }
+
+            Text {
+                id: ledgerDetailTitle
+                width: parent.width
+                text: root.detailTitle
+                textFormat: Text.PlainText
+                color: "#F0F2EE"
+                font.family: theme.fontFamily
+                font.pixelSize: 38
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+
+            Flickable {
+                width: parent.width
+                height: Math.max(0, ledgerDetailCol.height - ledgerDetailBackRow.height - ledgerDetailTitle.height - 32)
+                contentWidth: width
+                contentHeight: Math.max(height, ledgerTurnsCol.implicitHeight + 36)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                Text {
+                    visible: homeFeedStore.activeChatLoading
+                             || homeFeedStore.activeChatError.length > 0
+                             || (homeFeedStore.activeChatMessages || []).length === 0
+                    anchors.centerIn: parent
+                    text: homeFeedStore.activeChatLoading
+                          ? i18n.chatLoading
+                          : (homeFeedStore.activeChatError.length > 0
+                             ? i18n.chatLoadFailed
+                             : i18n.chatEmpty)
+                    color: "#B6BFBB"
+                    font.family: theme.fontFamily
+                    font.pixelSize: 26
+                }
+
+                Column {
+                    id: ledgerTurnsCol
+                    width: parent.width
+                    visible: !homeFeedStore.activeChatLoading
+                             && homeFeedStore.activeChatError.length === 0
+                             && (homeFeedStore.activeChatMessages || []).length > 0
+                    spacing: 0
+
+                    Repeater {
+                        model: homeFeedStore.activeChatMessages || []
+                        delegate: Column {
+                            width: ledgerTurnsCol.width
+                            spacing: 8
+                            topPadding: 18
+                            bottomPadding: 18
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: "#29302C"
+                            }
+
+                            Text {
+                                visible: modelData.role !== "system"
+                                text: modelData.role === "user" ? i18n.chatRoleUser : "Vio"
+                                color: "#9EB5A9"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 21
+                                font.weight: Font.Medium
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: modelData.content || ""
+                                textFormat: Text.PlainText
+                                color: "#F0F2EE"
+                                font.family: theme.fontFamily
+                                font.pixelSize: 25
+                                lineHeight: 1.5
+                                wrapMode: Text.Wrap
                             }
                         }
                     }
@@ -452,6 +694,7 @@ Rectangle {
     // Top-edge swipe-down shortcut back to HomePage (starts right of BackArrowButton
     // so tapping the back button is never shadowed).
     Item {
+        visible: !root.detailOpen
         anchors.left: parent.left
         anchors.leftMargin: 128
         anchors.right: parent.right

@@ -216,6 +216,8 @@ int main(int argc, char *argv[])
     QObject::connect(homeFeed, &HomeFeedStore::postRequested, homeFeedRest, &RestClient::postJson);
     QObject::connect(homeFeedRest, &RestClient::requestSucceeded, homeFeed, &HomeFeedStore::responseReceived);
     QObject::connect(homeFeedRest, &RestClient::requestFailed, homeFeed, &HomeFeedStore::requestFailed);
+    QObject::connect(homeFeed, &HomeFeedStore::feedChanged, commitments,
+                     [commitments, homeFeed]() { commitments->setAccountId(homeFeed->accountId()); });
     // For looking at a conversation phase without starting a voice
     // session, e.g. EDGE_KIOSK_MASCOT_CONVERSATION=listening (the
     // backend's names, see MascotInputs.h). Unset in normal use.
