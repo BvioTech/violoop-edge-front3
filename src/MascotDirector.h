@@ -42,9 +42,6 @@
 class MascotDirector : public QObject
 {
     Q_OBJECT
-    // The lamp is to be steady cyan whatever the playing clip does with
-    // it: see Conversation, "listening".
-    Q_PROPERTY(bool steadyLamp READ steadyLamp NOTIFY steadyLampChanged)
 
 public:
     // In order of precedence, highest first.
@@ -56,17 +53,15 @@ public:
         // A realtime voice conversation is going on; the context is its
         // phase:
         //   "preparing" / "listening"
-        //                the waiting clip, with the lamp kept steady cyan
-        //                (steadyLamp): the clip's own warm lamp says "your
-        //                approval is needed", and connecting/listening are
-        //                not that.
+        //                the manifest's "listening" clip (which natively carries
+        //                a steady cyan lamp).
         //   "thinking"   brief reply generation: the current goal's work clip
         //                if one is already running, otherwise the manifest's
         //                "thinking" clip (holographic code windows), falling
         //                back to the resting clip.
         //   "working"    tool/task execution: a work clip - the current goal's
         //                if there is one, otherwise the next work clip.
-        //   "speaking"   the resting clip (looping cleanly without props).
+        //   "speaking"   the manifest's "speaking" clip.
         // Above everything the backend reports, because the conversation
         // is what the user is in the middle of.
         Conversation,
@@ -124,8 +119,6 @@ public:
     // default; tests put in something predictable.
     void setPicker(std::function<int(int)> picker) { m_picker = std::move(picker); }
 
-    bool steadyLamp() const { return m_steadyLamp; }
-
     // Length of the cross-fade every directive asks for.
     static constexpr int fadeMs = 225;
     // How long an idle round lasts when its clip is shorter than the
@@ -136,7 +129,6 @@ signals:
     // Play `clip` now, looping or once (then holding its last frame),
     // cross-faded over fadeMs from whatever is on screen.
     void directive(const QString &clip, bool loop, int fadeMs);
-    void steadyLampChanged();
 
 private:
     enum Mode { Stopped, FollowingCondition, Reacting, Idling };
@@ -151,8 +143,6 @@ private:
     };
 
     void resolve();
-    void resolveClip();
-    void updateSteadyLamp();
     void start(Mode mode, const QString &clip, bool loop, bool timed);
     void onTimeout();
     Choice conditionChoice(Condition condition);
@@ -173,7 +163,6 @@ private:
     // it), and what is still to come.
     QString m_following;
     QString m_after;
-    bool m_steadyLamp = false;
     // Reacting: whether a condition may cut the reaction short.
     bool m_interruptible = false;
     // Idling: whether an interlude, not the resting clip, is playing.

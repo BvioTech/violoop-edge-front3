@@ -716,7 +716,6 @@ Item {
         MascotScene {
             id: scene
             anchors.fill: parent
-            steadyLamp: mascot.steadyLamp
             // Designer's full-screen framing + floor glow when expanded
             // (matching MascotScene.qml's defaults); closer framing without
             // the floor in the 220 x 220 home slot so the model fills the

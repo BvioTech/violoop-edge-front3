@@ -21,7 +21,8 @@ private:
             "once": ["done", "welcome"],
             "idle": { "base": "rest" },
             "work": ["type", "read"],
-            "conditions": { "offline": "offline", "error": "error", "waiting_user": "wait", "thinking": "code" },
+            "conditions": { "offline": "offline", "error": "error", "waiting_user": "wait", "thinking": "code",
+                            "listening": "listening", "speaking": "speaking" },
             "cues": { "done": ["done"], "welcome": ["welcome"] }
         })").object() };
         MascotInputs inputs { &director, pollMs };
@@ -30,8 +31,8 @@ private:
 
         Fixture()
         {
-            director.stageAttached({ "rest", "offline", "wait", "type", "read", "code", "error", "done", "welcome" },
-                                   { 250, 250, 250, 250, 250, 250, 250, 250, 250 });
+            director.stageAttached({ "rest", "offline", "wait", "type", "read", "code", "error", "done", "welcome", "listening", "speaking" },
+                                   { 250, 250, 250, 250, 250, 250, 250, 250, 250, 250, 250 });
         }
         QString clip() const { return played.last().at(0).toString(); }
         void authorizationEvent(const QString &state, const QString &reason = QString())
@@ -284,7 +285,7 @@ private slots:
         f.inputs.setCelebrationRetry(2000, 20);
         f.inputs.eventReceived("realtime:state", R"({"state":"listening"})");
         f.goalEvent("done", "null");
-        QCOMPARE(f.clip(), QString("wait"));
+        QCOMPARE(f.clip(), QString("listening"));
         f.inputs.eventReceived("realtime:state", R"({"state":"ended"})");
         QTRY_COMPARE(f.clip(), QString("done"));
         QTRY_COMPARE(f.clip(), QString("rest"));
@@ -348,22 +349,20 @@ private slots:
                                    QStringLiteral(R"({"type":"realtime:state","state":"%1","runId":"r"})").arg(state));
         };
         phase("connecting");
-        QCOMPARE(f.clip(), QString("wait"));
-        QVERIFY(f.director.steadyLamp());
+        QCOMPARE(f.clip(), QString("listening"));
         phase("listening");
-        QCOMPARE(f.clip(), QString("wait"));
+        QCOMPARE(f.clip(), QString("listening"));
         QCOMPARE(f.played.size(), 2);   // steady listening clip carries straight across
-        QVERIFY(f.director.steadyLamp());
         phase("thinking");
         QCOMPARE(f.clip(), QString("code"));
-        QVERIFY(!f.director.steadyLamp());
         phase("working");               // a tool running: uses work clip
         QCOMPARE(f.clip(), QString("type"));
         phase("speaking");
-        QCOMPARE(f.clip(), QString("rest"));
+        QCOMPARE(f.clip(), QString("speaking"));
         QTRY_VERIFY(f.asked(MascotInputs::conversationPath()) >= 1);
         phase("ended");
-        QCOMPARE(f.played.size(), 5);
+        QCOMPARE(f.clip(), QString("rest"));
+        QCOMPARE(f.played.size(), 6);
         const qsizetype asked = f.wanted.size();
         QTest::qWait(pollMs * 3);
         QCOMPARE(f.wanted.size(), asked);
@@ -374,7 +373,7 @@ private slots:
         Fixture f;
         f.inputs.snapshotReceived(MascotInputs::conversationPath(), 200,
                                   R"({"mode":"realtime","state":"listening","connectedMs":1})");
-        QCOMPARE(f.clip(), QString("wait"));
+        QCOMPARE(f.clip(), QString("listening"));
         f.inputs.snapshotReceived(MascotInputs::conversationPath(), 200, R"({"mode":"idle"})");
         QCOMPARE(f.clip(), QString("rest"));
     }
@@ -384,10 +383,10 @@ private slots:
         Fixture f;
         f.goalEvent("working", working("g1"));
         f.inputs.eventReceived("realtime:state", R"({"state":"listening"})");
-        QCOMPARE(f.clip(), QString("wait"));
+        QCOMPARE(f.clip(), QString("listening"));
         // No confetti into the conversation.
         f.goalEvent("done", "null");
-        QCOMPARE(f.clip(), QString("wait"));
+        QCOMPARE(f.clip(), QString("listening"));
         f.inputs.eventReceived("realtime:state", R"({"state":"ended"})");
         QCOMPARE(f.clip(), QString("rest"));
     }
