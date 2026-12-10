@@ -316,7 +316,7 @@ dev1 真屏实测（2026-11-17 和 18，weston，MSAA High，`PerfRecorder` 每�
 
 接入时的改动（`../assets/away/actions.json`、`../src/MascotDirector.cpp`）：
 
-- `actions.json` 的 `conditions` 新增 `"listening": "listening"` 与 `"speaking": "speaking"`。
+- `actions.json` 的 `conditions` 新增 `"listening": "listening"` 与 `"speaking": "speaking"`；同时对齐桌宠 `DESKTOP_REST_ACTIONS`，从 `idle.interludes` 移除大位移的 `idle.wandering`（横向 ±1.76 m）与 `idle.jumping`（上跳 +0.54 m），避免待机轮播时飘出或顶出首页小窗。
 - `MascotDirector` 在 `Conversation("preparing" / "listening")` 与 `LocalCall` 下优先播放 `listening`，`Conversation("speaking")` 优先播放 `speaking`；若加载的模型缺少对应片段，仍回退到 `waiting_user`（配合 `steadyLamp` 常亮青灯）和 `idle.default`。
 - `updateSteadyLamp()` 改为仅在借用 `waiting_user` 片段时置真，播放原生 `listening` 时不再强行拆移灯带网格。
 
