@@ -861,9 +861,7 @@ Item {
                         id: proactiveCard
                         width: parent.width
                         implicitHeight: proactiveCardCol.implicitHeight + 60
-                        height: proactiveBand.height > 140
-                                ? Math.min(proactiveBand.height - 28, implicitHeight)
-                                : implicitHeight
+                        height: Math.max(0, Math.min(proactiveBand.height - 28, implicitHeight))
                         radius: 32
                         border.width: 1
                         border.color: root.cardHighlighted ? "#488274" : "#385049"
@@ -1202,18 +1200,24 @@ Item {
                             }
 
                                 // Inline popover for feedback options (`与我相关` / `与我无关`).
-                                // Flip downward while the home voice call pill is visible above the card
-                                // so the popover never overlaps the hang-up pill.
+                                // Opens upward normally; when the home voice call pill occupies
+                                // the space above the card, opens to the left of the action column
+                                // inside the card so it overlaps neither the pill nor the footer.
                                 Rectangle {
                                     id: feedbackPopover
+                                    readonly property bool openSide: homeVoicePillClip.visible
                                     readonly property bool openAbove:
-                                        !homeVoicePillClip.visible
+                                        !openSide
                                         && (proactiveBand.y + proactiveHero.y + 94) >= (implicitHeight + 16)
-                                visible: root.feedbackMenuOpen && root.offerAwaitingChoice
-                                anchors.right: parent.right
-                                y: openAbove
-                                   ? (-implicitHeight - 12)
-                                   : (heroRightActions.y + heroRightActions.height + 10)
+                                    visible: root.feedbackMenuOpen && root.offerAwaitingChoice
+                                    x: openSide
+                                       ? Math.max(0, heroRightActions.x - width - 16)
+                                       : (parent.width - width)
+                                    y: openSide
+                                       ? Math.max(0, heroRightActions.y + heroRightActions.height - implicitHeight)
+                                       : (openAbove
+                                          ? (-implicitHeight - 12)
+                                          : (heroRightActions.y + heroRightActions.height + 10))
                                 width: Math.max(264,
                                                 Math.max(usefulOptionRow.visible ? usefulLabel.implicitWidth : 0,
                                                          dismissLabel.implicitWidth) + 54)
