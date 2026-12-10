@@ -19,7 +19,6 @@ Item {
     property bool mascotFullscreen: initialMascotFullscreen
     property bool wallCallPreview: initialMascotFullscreen && initialWallCallActive
     property bool hangupNoticeActive: false
-    property bool feedbackMenuOpen: false
     property bool helperSetupModalOpen: false
     property bool scheduleReaderOpen: false
     property bool scheduleReaderReviewMode: false
@@ -118,12 +117,31 @@ Item {
     readonly property bool chatReaderOpen: homeFeedStore.activeChatId.length > 0
     readonly property bool modalOverlayOpen: root.chatReaderOpen || root.helperSetupModalOpen || root.scheduleReaderOpen
     readonly property string offerStatus: root.liveOffer ? (root.liveOffer.status || "offer") : ""
+    readonly property bool offerAcceptPending: root.heroMode === "offer"
+        && ((homeFeedStore.offerActionPending && homeFeedStore.offerActionName === "accept")
+            || root.offerStatus === "pending")
+    readonly property bool offerDismissPending: root.heroMode === "offer"
+        && homeFeedStore.offerActionPending && homeFeedStore.offerActionName === "dismiss"
     readonly property bool offerAcceptBlocked: root.heroMode === "offer"
         && (homeFeedStore.offerActionPending || root.offerStatus === "pending")
+    readonly property bool offerAcceptFailed: root.heroMode === "offer"
+        && (root.offerStatus === "error"
+            || (homeFeedStore.offerActionError.length > 0
+                && homeFeedStore.offerActionErrorAction !== "dismiss"))
     readonly property bool offerAwaitingChoice: root.heroMode === "offer"
         && !root.offerIsDeviceProactive
-        && !root.offerAcceptBlocked
+        && !root.offerAcceptPending
         && (root.offerStatus === "offer" || root.offerStatus === "error")
+
+    readonly property bool offerCanDismiss: root.offerAwaitingChoice
+        || (root.heroMode === "offer"
+            && root.offerStatus === "submitted"
+            && !root.offerIsDeviceProactive
+            && !root.offerAcceptPending
+            && root.liveOffer !== null
+            && root.liveOffer.source === "activity"
+            && root.liveOffer.dismissLabel
+            && root.liveOffer.dismissLabel.length > 0)
 
     readonly property color heroAccent: {
         if (root.heroMode === "offer") {
@@ -150,7 +168,7 @@ Item {
 
     readonly property string heroHeaderLabel: {
         if (root.heroMode === "offer") {
-            if (homeFeedStore.offerActionPending || root.offerStatus === "pending")
+            if (root.offerAcceptPending)
                 return i18n.proactiveStarting
             if (root.offerStatus === "submitted")
                 return root.offerIsDeviceProactive ? i18n.proactiveLabel : i18n.stageStatusRunning
@@ -238,12 +256,18 @@ Item {
 
     readonly property string primaryButtonLabel: {
         if (root.heroMode === "offer") {
-            if (homeFeedStore.offerActionPending || root.offerStatus === "pending")
-                return i18n.proactiveStarting
+            if (root.offerAcceptPending) {
+                const detail = (root.offerStatus === "pending" && root.liveOffer)
+                    ? (root.liveOffer.statusDetail || "") : ""
+                return (detail.length > 0 && detail.length <= 12) ? detail : i18n.proactiveStarting
+            }
+            if (root.offerAcceptFailed)
+                return i18n.proactiveRetry
+            const customPrimary = root.liveOffer ? (root.liveOffer.primaryLabel || "") : ""
+            if (customPrimary.length > 0)
+                return customPrimary
             if (root.offerStatus === "submitted")
                 return root.offerIsDeviceProactive ? i18n.proactiveViewResult : i18n.proactiveViewTask
-            if (root.offerStatus === "error" || homeFeedStore.offerActionError.length > 0)
-                return i18n.proactiveRetry
             return i18n.proactiveDoIt
         }
         if (root.heroMode === "reply")
@@ -251,6 +275,11 @@ Item {
         if (root.heroMode === "task")
             return root.primaryTask.isBusy ? i18n.proactiveViewTask : i18n.proactiveViewResult
         return i18n.proactiveInviteCta
+    }
+
+    readonly property string dismissButtonLabel: {
+        const customDismiss = root.liveOffer ? (root.liveOffer.dismissLabel || "") : ""
+        return customDismiss.length > 0 ? customDismiss : i18n.proactiveDismiss
     }
 
     readonly property bool ledgerAvailable: commitmentStore.enabled
@@ -323,7 +352,6 @@ Item {
     }
 
     function startHomeVoiceCall() {
-        root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
         root.closeScheduleReader()
         root.hangupNoticeActive = false
@@ -335,7 +363,6 @@ Item {
     }
 
     function toggleHomeWallCall() {
-        root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
         root.closeScheduleReader()
         const wasActive = voiceCall.active
@@ -364,7 +391,6 @@ Item {
     }
 
     function triggerPrimaryAction() {
-        root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
         root.closeScheduleReader()
         if (root.heroMode === "offer") {
@@ -417,7 +443,6 @@ Item {
     }
 
     onMascotFullscreenChanged: {
-        root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
         root.closeScheduleReader()
         root.syncLocalCallMascot()
@@ -450,7 +475,6 @@ Item {
 
     onVisibleChanged: {
         if (!visible) {
-            root.feedbackMenuOpen = false
             root.helperSetupModalOpen = false
             root.closeScheduleReader()
             root.hangupNoticeActive = false
@@ -486,7 +510,6 @@ Item {
     Connections {
         target: homeFeedStore
         function onFeedChanged() {
-            root.feedbackMenuOpen = false
             if (!root.showHelperSetup)
                 root.helperSetupModalOpen = false
             if (!root.scheduleReaderReviewMode && root.unreadNoticeCount === 0) {
@@ -544,7 +567,6 @@ Item {
     }
 
     function openTaskStage(sessionId) {
-        root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
         root.closeScheduleReader()
         taskSessionStore.selectedSessionId = sessionId || ""
@@ -552,7 +574,6 @@ Item {
     }
 
     function openCommitmentLedger() {
-        root.feedbackMenuOpen = false
         root.helperSetupModalOpen = false
         root.closeScheduleReader()
         nav.push("CommitmentPage.qml")
@@ -881,9 +902,18 @@ Item {
                         radius: 32
                         border.width: 1
                         border.color: root.cardHighlighted ? "#488274" : "#263530"
+                        Behavior on border.color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
                         gradient: Gradient {
-                            GradientStop { position: 0.0; color: root.cardHighlighted ? "#1C2E29" : "#121917" }
-                            GradientStop { position: 1.0; color: root.cardHighlighted ? "#111B18" : "#0C110F" }
+                            GradientStop {
+                                position: 0.0
+                                color: root.cardHighlighted ? "#1C2E29" : "#121917"
+                                Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                            }
+                            GradientStop {
+                                position: 1.0
+                                color: root.cardHighlighted ? "#111B18" : "#0C110F"
+                                Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                            }
                         }
 
                         // Subtle top glass rim highlight for clear card elevation on pure black.
@@ -896,6 +926,7 @@ Item {
                             anchors.topMargin: 1
                             height: 1
                             color: root.cardHighlighted ? "#3381D8D7" : "#16FFFFFF"
+                            Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
                         }
 
                         Item {
@@ -1031,8 +1062,9 @@ Item {
                                     text: root.heroTitle
                                     textFormat: Text.PlainText
                                     color: root.cardHighlighted ? "#F4F5F2" : "#D4DDD9"
+                                    Behavior on color { ColorAnimation { duration: 200; easing.type: Easing.OutCubic } }
                                     font.family: theme.fontFamily
-                                    font.pixelSize: root.cardHighlighted ? 46 : 40
+                                    font.pixelSize: 44
                                     font.weight: Font.DemiBold
                                     lineHeight: 1.2
                                     wrapMode: Text.WordWrap
@@ -1133,43 +1165,51 @@ Item {
                                 }
                             }
 
-                            // Right column: Primary mint pill CTA + Feedback trigger stacked cleanly
+                            // Right column: Primary mint pill CTA + direct dismiss pill (matching PC)
                             Column {
                                 id: heroRightActions
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(primaryBtn.visible ? primaryBtn.width : 0,
-                                                feedbackTrigger.visible ? feedbackTrigger.width : 0)
-                                spacing: 16
+                                readonly property real sharedActionWidth: Math.min(340, Math.max(
+                                    primaryBtn.visible ? Math.max(204, primaryBtnText.implicitWidth + (root.offerAcceptBlocked ? 56 : 86)) : 0,
+                                    dismissBtn.visible ? Math.max(204, dismissBtnText.implicitWidth + 56) : 0))
+                                width: sharedActionWidth
+                                spacing: 14
 
                                 Rectangle {
                                     id: primaryBtn
                                     visible: root.heroMode !== "offer"
                                              || root.offerStatus === "submitted"
-                                             || root.offerStatus === "pending"
-                                             || homeFeedStore.offerActionPending
+                                             || root.offerAcceptPending
                                              || (root.liveOffer && root.liveOffer.localExecution === true)
                                     anchors.right: parent.right
-                                    height: 78
-                                    width: Math.max(204, primaryBtnRow.implicitWidth + 72)
-                                    radius: 39
+                                    height: 76
+                                    width: heroRightActions.sharedActionWidth
+                                    radius: 38
                                     border.width: root.cardHighlighted ? 0 : 1
                                     border.color: "#364B44"
                                     color: root.cardHighlighted
                                            ? (primaryBtnArea.pressed ? "#A6DBC9" : "#BDE9DC")
                                            : (primaryBtnArea.pressed ? "#1E2E29" : "#15211D")
+                                    Behavior on color { ColorAnimation { duration: 200; easing.type: Easing.OutCubic } }
                                     opacity: root.offerAcceptBlocked ? 0.65 : 1.0
+                                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
                                     Row {
                                         id: primaryBtnRow
                                         anchors.centerIn: parent
-                                        spacing: 12
+                                        spacing: 10
 
                                         Text {
+                                            id: primaryBtnText
                                             text: root.primaryButtonLabel
+                                            textFormat: Text.PlainText
+                                            width: Math.min(implicitWidth, Math.max(0, primaryBtn.width - (root.offerAcceptBlocked ? 44 : 68)))
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 1
                                             color: root.cardHighlighted ? "#122621" : "#C9DDD6"
                                             font.family: theme.fontFamily
-                                            font.pixelSize: 32
+                                            font.pixelSize: 30
                                             font.weight: Font.DemiBold
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
@@ -1178,7 +1218,7 @@ Item {
                                             visible: !root.offerAcceptBlocked
                                             text: "›"
                                             color: root.cardHighlighted ? "#122621" : "#C9DDD6"
-                                            font.pixelSize: 36
+                                            font.pixelSize: 34
                                             font.weight: Font.DemiBold
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
@@ -1192,134 +1232,41 @@ Item {
                                     }
                                 }
 
-                                Item {
-                                    id: feedbackTrigger
-                                    visible: root.offerAwaitingChoice
+                                Rectangle {
+                                    id: dismissBtn
+                                    visible: root.offerCanDismiss
                                     anchors.right: parent.right
-                                    width: feedbackRow.implicitWidth + 20
-                                    height: 48
+                                    height: 58
+                                    width: heroRightActions.sharedActionWidth
+                                    radius: 29
+                                    color: dismissBtnArea.pressed ? "#233630" : "#14211D"
+                                    border.width: 1
+                                    border.color: dismissBtnArea.pressed ? "#476A60" : "#2D423B"
+                                    opacity: root.offerDismissPending ? 0.55 : 1.0
+                                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-                                    Row {
-                                        id: feedbackRow
+                                    Text {
+                                        id: dismissBtnText
                                         anchors.centerIn: parent
-                                        spacing: 8
-
-                                        Text {
-                                            text: i18n.proactiveFeedback
-                                            color: root.feedbackMenuOpen ? "#D8E7DF" : "#A3B3AD"
-                                            font.family: theme.fontFamily
-                                            font.pixelSize: 28
-                                            font.weight: Font.Medium
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-
-                                        Text {
-                                            text: root.feedbackMenuOpen ? "⌃" : "⌄"
-                                            color: root.feedbackMenuOpen ? "#D8E7DF" : "#A3B3AD"
-                                            font.pixelSize: 26
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
+                                        width: Math.min(implicitWidth, Math.max(0, dismissBtn.width - 36))
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        text: root.dismissButtonLabel
+                                        textFormat: Text.PlainText
+                                        color: dismissBtnArea.pressed ? "#DCEAE4" : "#B8CAC3"
+                                        font.family: theme.fontFamily
+                                        font.pixelSize: 28
+                                        font.weight: Font.Medium
                                     }
 
                                     MouseArea {
+                                        id: dismissBtnArea
                                         anchors.fill: parent
-                                        anchors.margins: -8
-                                        onClicked: root.feedbackMenuOpen = !root.feedbackMenuOpen
-                                    }
-                                }
-                            }
-
-                                // Inline popover for feedback options (`与我相关` / `与我无关`).
-                                // Opens upward normally; when the home voice call pill occupies
-                                // the space above the card, opens to the left of the action column
-                                // inside the card so it overlaps neither the pill nor the footer.
-                                Rectangle {
-                                    id: feedbackPopover
-                                    readonly property bool openSide: homeVoicePillClip.visible
-                                    readonly property bool openAbove:
-                                        !openSide
-                                        && (proactiveBand.y + proactiveHero.y + 94) >= (implicitHeight + 16)
-                                    visible: root.feedbackMenuOpen && root.offerAwaitingChoice
-                                    x: openSide
-                                       ? Math.max(0, heroRightActions.x - width - 16)
-                                       : (parent.width - width)
-                                    y: openSide
-                                       ? Math.max(0, heroRightActions.y + heroRightActions.height - implicitHeight)
-                                       : (openAbove
-                                          ? (-implicitHeight - 12)
-                                          : (heroRightActions.y + heroRightActions.height + 10))
-                                width: Math.max(264,
-                                                Math.max(usefulOptionRow.visible ? usefulLabel.implicitWidth : 0,
-                                                         dismissLabel.implicitWidth) + 54)
-                                implicitHeight: fbOptionsCol.implicitHeight + 18
-                                height: implicitHeight
-                                radius: 16
-                                color: "#141B18"
-                                border.width: 1
-                                border.color: "#3A4B45"
-                                z: 20
-
-                                Column {
-                                    id: fbOptionsCol
-                                    anchors.fill: parent
-                                    anchors.margins: 9
-                                    spacing: 4
-
-                                    Rectangle {
-                                        id: usefulOptionRow
-                                        visible: root.liveOffer !== null && root.liveOffer.source !== "activity"
-                                        width: parent.width
-                                        height: 62
-                                        radius: 10
-                                        color: usefulArea.pressed ? "#22302B" : "transparent"
-
-                                        Text {
-                                            id: usefulLabel
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            anchors.leftMargin: 18
-                                            text: i18n.proactiveUseful
-                                            color: "#E2EBE6"
-                                            font.family: theme.fontFamily
-                                            font.pixelSize: 26
-                                        }
-
-                                        MouseArea {
-                                            id: usefulArea
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                root.feedbackMenuOpen = false
-                                                if (root.liveOffer)
-                                                    homeFeedStore.actOnOffer(root.liveOffer.id, "useful", root.liveOffer.instanceId || "")
-                                            }
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        width: parent.width
-                                        height: 62
-                                        radius: 10
-                                        color: dismissArea.pressed ? "#22302B" : "transparent"
-
-                                        Text {
-                                            id: dismissLabel
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            anchors.leftMargin: 18
-                                            text: i18n.proactiveDismiss
-                                            color: "#E2EBE6"
-                                            font.family: theme.fontFamily
-                                            font.pixelSize: 26
-                                        }
-
-                                        MouseArea {
-                                            id: dismissArea
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                root.feedbackMenuOpen = false
-                                                if (root.liveOffer)
-                                                    homeFeedStore.actOnOffer(root.liveOffer.id, "dismiss", root.liveOffer.instanceId || "")
-                                            }
+                                        enabled: !root.offerAcceptBlocked
+                                        onClicked: {
+                                            if (root.liveOffer)
+                                                homeFeedStore.actOnOffer(root.liveOffer.id, "dismiss", root.liveOffer.instanceId || "")
                                         }
                                     }
                                 }
@@ -1631,7 +1578,6 @@ Item {
                             onClicked: {
                                 if (!helperSection.notice)
                                     return
-                                root.feedbackMenuOpen = false
                                 root.helperSetupModalOpen = false
                                 root.scheduleReaderReviewMode = false
                                 root.scheduleReviewNoticeSnapshot = null
@@ -1803,7 +1749,6 @@ Item {
                             onClicked: {
                                 if (!root.latestReadNoticeItem)
                                     return
-                                root.feedbackMenuOpen = false
                                 root.helperSetupModalOpen = false
                                 root.scheduleReviewNoticeSnapshot = root.latestReadNoticeItem
                                 root.scheduleReviewAccountId = homeFeedStore.accountId
@@ -1968,7 +1913,7 @@ Item {
             }
 
             TapHandler {
-                enabled: !root.modalOverlayOpen && !root.feedbackMenuOpen
+                enabled: !root.modalOverlayOpen
                 onTapped: function (point) { root.handleMascotTap(point.position) }
             }
 

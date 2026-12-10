@@ -26,6 +26,7 @@ private slots:
             "\"desktopConnected\":true,"
             "\"offer\":{\"id\":\"workflow_schedule\",\"instanceId\":\"1\",\"title\":\"确认下周排期\","
             "\"body\":\"讨论里提了三个时间。要我起草一条消息确认吗？\",\"actionType\":\"draft\","
+            "\"primaryLabel\":\"开始任务\",\"dismissLabel\":\"暂不需要\","
             "\"localExecution\":true,\"status\":\"offer\"},"
             "\"drafts\":["
             "{\"id\":\"d1\",\"app\":\"lark\",\"label\":\"Jaylen\",\"message\":\"发我流程\","
@@ -45,6 +46,8 @@ private slots:
         QVERIFY(store.desktopConnected());
         QCOMPARE(store.offer().value(QStringLiteral("title")).toString(), QStringLiteral("确认下周排期"));
         QCOMPARE(store.offer().value(QStringLiteral("instanceId")).toString(), QStringLiteral("1"));
+        QCOMPARE(store.offer().value(QStringLiteral("primaryLabel")).toString(), QStringLiteral("开始任务"));
+        QCOMPARE(store.offer().value(QStringLiteral("dismissLabel")).toString(), QStringLiteral("暂不需要"));
         QVERIFY(store.hasReadyDraft());
         QCOMPARE(store.topReadyDraft().value(QStringLiteral("id")).toString(), QStringLiteral("d1"));
         QCOMPARE(store.helperNotices().size(), 1);
@@ -81,20 +84,38 @@ private slots:
             "\"localExecution\":true,\"status\":\"offer\"},"
             "\"helperNotices\":[{\"id\":\"n1\",\"source\":\"产品动态\",\"title\":\"更新\",\"body\":\"正文\"}]}"));
 
-        // Single-flight guard blocks concurrent offer action.
+        // Single-flight guard blocks concurrent offer action and tracks action name.
         store.actOnOffer(QStringLiteral("wf-1"), QStringLiteral("accept"), QStringLiteral("1"));
         store.actOnOffer(QStringLiteral("wf-1"), QStringLiteral("dismiss"), QStringLiteral("1"));
         QCOMPARE(postSpy.count(), 1);
         QVERIFY(store.offerActionPending());
+        QCOMPARE(store.offerActionName(), QStringLiteral("accept"));
 
         // If a newer offer replaces wf-1 before wf-1 fails, wf-1's error must not taint wf-2.
         store.eventReceived(QStringLiteral("home:feed"), QString::fromUtf8(
             "{\"offer\":{\"id\":\"wf-2\",\"instanceId\":\"2\",\"title\":\"新建议\","
+            "\"primaryLabel\":\"开始任务\",\"dismissLabel\":\"暂不需要\","
             "\"localExecution\":true,\"status\":\"offer\"},"
             "\"helperNotices\":[{\"id\":\"n1\",\"source\":\"产品动态\",\"title\":\"更新\",\"body\":\"正文\"}]}"));
         store.requestFailed(HomeFeedStore::offerActionPath(), QStringLiteral("timeout"));
         QVERIFY(!store.offerActionPending());
         QVERIFY(store.offerActionError().isEmpty());
+        QVERIFY(store.offerActionErrorAction().isEmpty());
+
+        // Failed dismiss scopes error to dismiss; accepted offer clears stale pre-accept primaryLabel.
+        store.actOnOffer(QStringLiteral("wf-2"), QStringLiteral("dismiss"), QStringLiteral("2"));
+        QCOMPARE(store.offerActionName(), QStringLiteral("dismiss"));
+        store.requestFailed(HomeFeedStore::offerActionPath(), QStringLiteral("offline"));
+        QCOMPARE(store.offerActionError(), QStringLiteral("offline"));
+        QCOMPARE(store.offerActionErrorAction(), QStringLiteral("dismiss"));
+
+        store.actOnOffer(QStringLiteral("wf-2"), QStringLiteral("accept"), QStringLiteral("2"));
+        store.responseReceived(HomeFeedStore::offerActionPath(), 200,
+                               QStringLiteral("{\"ok\":true,\"status\":\"submitted\",\"sessionId\":\"sess-2\"}"));
+        QCOMPARE(store.offer().value(QStringLiteral("status")).toString(), QStringLiteral("submitted"));
+        QVERIFY(!store.offer().contains(QStringLiteral("primaryLabel")));
+        QVERIFY(store.offerActionError().isEmpty());
+        QVERIFY(store.offerActionErrorAction().isEmpty());
 
         // Mark helper notice read failure sets errorId; retry success removes notice.
         store.markHelperNoticeRead(QStringLiteral("n1"));

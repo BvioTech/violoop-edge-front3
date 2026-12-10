@@ -99,6 +99,7 @@ void HomeFeedStore::actOnOffer(const QString &id, const QString &action, const Q
     m_offerActionName = cleanAction;
     m_offerActionEpoch = m_accountEpoch;
     m_offerActionError.clear();
+    m_offerActionErrorAction.clear();
     emit offerActionChanged();
 
     QJsonObject body{
@@ -230,12 +231,20 @@ void HomeFeedStore::responseReceived(const QString &path, int statusCode, const 
         if (ok) {
             ++m_feedVersion;
             m_offerActionError.clear();
+            m_offerActionErrorAction.clear();
             if (sameOffer && (reqName == QLatin1String("useful") || reqName == QLatin1String("dismiss"))) {
                 m_offer.clear();
                 emit feedChanged();
             } else if (sameOffer && reqName == QLatin1String("accept")) {
-                m_offer.insert(QStringLiteral("status"),
-                               obj.value(QLatin1String("status")).toString(QStringLiteral("submitted")));
+                const QString prevStatus = m_offer.value(QStringLiteral("status")).toString();
+                const QString nextStatus = obj.value(QLatin1String("status")).toString(QStringLiteral("submitted"));
+                const bool transitioningToSubmitted = (nextStatus == QLatin1String("submitted"))
+                    && (prevStatus != QLatin1String("submitted"));
+                m_offer.insert(QStringLiteral("status"), nextStatus);
+                if (transitioningToSubmitted)
+                    m_offer.remove(QStringLiteral("primaryLabel"));
+                if (nextStatus != prevStatus)
+                    m_offer.remove(QStringLiteral("statusDetail"));
                 const QString sid = obj.value(QLatin1String("sessionId")).toString();
                 if (!sid.isEmpty())
                     m_offer.insert(QStringLiteral("sessionId"), sid);
@@ -244,6 +253,7 @@ void HomeFeedStore::responseReceived(const QString &path, int statusCode, const 
         } else if (sameOffer) {
             const QString msg = obj.value(QLatin1String("error")).toString();
             m_offerActionError = msg.isEmpty() ? QStringLiteral("HTTP %1").arg(statusCode) : msg;
+            m_offerActionErrorAction = reqName;
         }
         emit offerActionChanged();
         return;
@@ -338,6 +348,7 @@ void HomeFeedStore::requestFailed(const QString &path, const QString &errorStrin
         const bool staleAccount = (m_offerActionEpoch != m_accountEpoch);
         const QString reqId = m_offerActionId;
         const QString reqInstanceId = m_offerActionInstanceId;
+        const QString reqName = m_offerActionName;
         m_offerActionId.clear();
         m_offerActionInstanceId.clear();
         m_offerActionName.clear();
@@ -346,8 +357,10 @@ void HomeFeedStore::requestFailed(const QString &path, const QString &errorStrin
         const bool sameOffer = (m_offer.value(QStringLiteral("id")).toString() == reqId)
             && (reqInstanceId.isEmpty()
                 || m_offer.value(QStringLiteral("instanceId")).toString() == reqInstanceId);
-        if (sameOffer)
+        if (sameOffer) {
             m_offerActionError = errorString.isEmpty() ? QStringLiteral("request_failed") : errorString;
+            m_offerActionErrorAction = reqName;
+        }
         emit offerActionChanged();
         return;
     }
@@ -397,6 +410,7 @@ void HomeFeedStore::handleAccountChanged(const QString &nextAccountId, bool clea
     // incrementing m_accountEpoch hides the old spinner and discards its late reply.
     if (wasPending || !m_offerActionError.isEmpty()) {
         m_offerActionError.clear();
+        m_offerActionErrorAction.clear();
         emit offerActionChanged();
     }
 
@@ -467,6 +481,8 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
             nextOffer.insert(QStringLiteral("rationale"), o.value(QLatin1String("rationale")).toString().trimmed());
             nextOffer.insert(QStringLiteral("actionType"), o.value(QLatin1String("actionType")).toString().trimmed());
             nextOffer.insert(QStringLiteral("recipient"), o.value(QLatin1String("recipient")).toString().trimmed());
+            nextOffer.insert(QStringLiteral("primaryLabel"), o.value(QLatin1String("primaryLabel")).toString().trimmed());
+            nextOffer.insert(QStringLiteral("dismissLabel"), o.value(QLatin1String("dismissLabel")).toString().trimmed());
             nextOffer.insert(QStringLiteral("localExecution"), o.value(QLatin1String("localExecution")).toBool(false));
             nextOffer.insert(QStringLiteral("status"), o.value(QLatin1String("status")).toString(QStringLiteral("offer")));
             nextOffer.insert(QStringLiteral("statusDetail"), o.value(QLatin1String("statusDetail")).toString().trimmed());
@@ -595,6 +611,7 @@ void HomeFeedStore::applyFeedObject(const QJsonObject &obj)
             || nextOffer.value(QStringLiteral("instanceId")) != m_offer.value(QStringLiteral("instanceId")))) {
         if (!m_offerActionError.isEmpty()) {
             m_offerActionError.clear();
+            m_offerActionErrorAction.clear();
             emit offerActionChanged();
         }
     }

@@ -29,7 +29,9 @@ class HomeFeedStore : public QObject
     Q_PROPERTY(bool desktopConnected READ desktopConnected NOTIFY feedChanged)
     Q_PROPERTY(bool desktopConnectionKnown READ desktopConnectionKnown NOTIFY feedChanged)
     Q_PROPERTY(bool offerActionPending READ offerActionPending NOTIFY offerActionChanged)
+    Q_PROPERTY(QString offerActionName READ offerActionName NOTIFY offerActionChanged)
     Q_PROPERTY(QString offerActionError READ offerActionError NOTIFY offerActionChanged)
+    Q_PROPERTY(QString offerActionErrorAction READ offerActionErrorAction NOTIFY offerActionChanged)
     Q_PROPERTY(QString noticeBusyId READ noticeBusyId NOTIFY noticeActionChanged)
     Q_PROPERTY(QString noticeErrorId READ noticeErrorId NOTIFY noticeActionChanged)
     Q_PROPERTY(QString activeChatId READ activeChatId NOTIFY activeChatChanged)
@@ -60,7 +62,9 @@ public:
     bool desktopConnectionKnown() const { return m_desktopConnectionKnown; }
 
     bool offerActionPending() const { return m_offerActionInFlight && m_offerActionEpoch == m_accountEpoch; }
+    QString offerActionName() const { return offerActionPending() ? m_offerActionName : QString(); }
     QString offerActionError() const { return m_offerActionError; }
+    QString offerActionErrorAction() const { return m_offerActionErrorAction; }
     QString noticeBusyId() const { return m_noticeBusyId; }
     QString noticeErrorId() const { return m_noticeErrorId; }
 
@@ -116,6 +120,7 @@ private:
     QString m_offerActionInstanceId;
     QString m_offerActionName;
     QString m_offerActionError;
+    QString m_offerActionErrorAction;
     quint64 m_offerActionEpoch = 0;
     quint64 m_accountEpoch = 0;
 

@@ -29,16 +29,14 @@ QtObject {
     readonly property string homeLedgerEntry: zh ? "台账" : "Ledger"
     readonly property string homeViewLedger: zh ? "查看台账" : "View ledger"
 
-    // Proactive Home card (VioLoop-Box-UI proactive-home.js / proactive-card.js)
+    // Proactive Home card (aligned with PC island.proactive copy)
     readonly property string proactiveLabel: zh ? "主动建议" : "Proactive"
-    readonly property string proactiveDoIt: zh ? "帮我做" : "Do it"
-    readonly property string proactiveStarting: zh ? "正在开始…" : "Starting…"
+    readonly property string proactiveDoIt: zh ? "开始任务" : "Start task"
+    readonly property string proactiveStarting: zh ? "正在启动任务" : "Starting task"
     readonly property string proactiveViewTask: zh ? "查看任务" : "View task"
     readonly property string proactiveViewResult: zh ? "查看结果" : "View result"
     readonly property string proactiveRetry: zh ? "重试" : "Try again"
-    readonly property string proactiveFeedback: zh ? "反馈" : "Feedback"
-    readonly property string proactiveUseful: zh ? "与我相关" : "Relevant to me"
-    readonly property string proactiveDismiss: zh ? "与我无关" : "Not relevant to me"
+    readonly property string proactiveDismiss: zh ? "暂不需要" : "Not now"
     readonly property string proactiveDraftReady: zh ? "草稿已备好" : "Draft ready"
     readonly property string proactiveDraftLabel: zh ? "Vio 草稿" : "Vio draft"
     readonly property string proactiveFileLabel: zh ? "附件" : "Attachment"
