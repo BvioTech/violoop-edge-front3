@@ -11,7 +11,6 @@ Rectangle {
     property int topInset: 0
     property string selectedFilter: "all"
     property string expandedSessionId: ""
-    property string pendingScrollSessionId: ""
 
     readonly property var allTasks: taskSessionStore.sessions || []
 

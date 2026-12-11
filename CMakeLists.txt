@@ -60,7 +60,6 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/TaskCard.qml
         qml/AgentTaskCard.qml
         qml/SignalGlyph.qml
-        qml/TaskMeter.qml
         qml/TaskStagePage.qml
         qml/CommitmentPage.qml
         qml/HiddenTapTarget.qml

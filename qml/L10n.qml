@@ -11,13 +11,7 @@ QtObject {
     // Home & Mascot -----------------------------------------------------------
     readonly property string loadingModel: zh ? "模型加载中…" : "Loading model…"
     readonly property string modelLoadFailed: zh ? "模型加载失败" : "Failed to load model"
-    readonly property string homeSuggestionTag: zh ? "建议" : "Suggestion"
-    readonly property string homeSuggestionAction: zh ? "开始" : "START"
-    readonly property string homeScheduledTag: zh ? "定时任务" : "Scheduled tasks"
-    readonly property string homeScheduledAction: zh ? "即将开始" : "START SOON"
-    readonly property string homeNoUpcomingRun: zh ? "暂无下次执行" : "No upcoming run"
     readonly property string homeToday: zh ? "今天" : "Today"
-    readonly property string homeTomorrow: zh ? "明天" : "Tomorrow"
     readonly property string homeHangupNotice: zh ? "已挂断，任务继续在后台执行" : "Call ended — task continues in background"
     readonly property string homeReconnectNotice: zh ? "网络波动，正在重连…" : "Unstable network, reconnecting…"
     readonly property string voicePhaseConnecting: zh ? "连接中…" : "Connecting…"
@@ -25,7 +19,6 @@ QtObject {
     readonly property string voicePhaseThinking: zh ? "思考中…" : "Thinking…"
     readonly property string voicePhaseSpeaking: zh ? "回复中" : "Speaking"
     readonly property string voicePhaseWorking: zh ? "执行中…" : "Working…"
-    readonly property string homeTasksEntry: zh ? "任务进度" : "Task progress"
     readonly property string homeLedgerEntry: zh ? "台账" : "Ledger"
     readonly property string homeViewLedger: zh ? "查看台账" : "View ledger"
 
@@ -204,15 +197,10 @@ QtObject {
     readonly property string stageApprovalPromptLabel: zh ? "需要确认" : "Confirmation needed"
     readonly property string stageStepProgressLabel: zh ? "执行步骤" : "Execution steps"
     readonly property string stageWorkingDetail: zh ? "Agent 正在处理任务，完成后会自动更新结果。" : "Agent is working on this task."
-    readonly property string stageExpand: zh ? "展开" : "Expand"
-    readonly property string stageCollapse: zh ? "收起" : "Collapse"
     readonly property string stageEmpty: zh ? "暂无任务" : "No tasks here"
-    readonly property string stageNoDetail: zh ? "暂无更多详情" : "No additional details yet"
     readonly property string stageCurrentActivity: zh ? "当前操作" : "Current activity"
     readonly property string stageFailedActivity: zh ? "失败的操作" : "Failed activity"
     readonly property string stageResultsHeading: zh ? "执行结果" : "Results"
-    readonly property string stageStepsHeading: zh ? "步骤列表" : "Steps"
-    readonly property string stageOtherSteps: zh ? "其他步骤" : "Other steps"
     readonly property string stageStepDone: zh ? "已完成" : "Completed"
     readonly property string stageStepRunning: zh ? "执行中" : "Running"
     readonly property string stageStepQueued: zh ? "待执行" : "Queued"
@@ -295,7 +283,6 @@ QtObject {
     // Factory test landing ----------------------------------------------------
     readonly property string testResetAll: zh ? "重置全部" : "Reset All"
     readonly property string testStressEntry: zh ? "压力测试" : "Stress Test"
-    readonly property string backLabel: zh ? "返回" : "Back"
 
     // Stress / Aging page -----------------------------------------------------
     readonly property string stressTitle: zh ? "压力 / 老化测试" : "Stress & Burn-in"
@@ -305,7 +292,6 @@ QtObject {
     readonly property string stressRunning: zh ? "运行中" : "Running"
     readonly property string stressLastRun: zh ? "最近一次记录" : "Last Run"
     readonly property string stressNoHistory: zh ? "暂无历史压测记录" : "No recorded runs yet"
-    readonly property string stressStatusIdle: zh ? "空闲" : "Idle"
     readonly property string stressStart: zh ? "开始" : "Start"
     readonly property string stressStarting: zh ? "启动中…" : "Starting…"
     readonly property string stressStop: zh ? "停止" : "Stop"
