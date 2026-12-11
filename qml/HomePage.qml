@@ -116,6 +116,10 @@ Item {
 
     readonly property bool chatReaderOpen: homeFeedStore.activeChatId.length > 0
     readonly property bool modalOverlayOpen: root.chatReaderOpen || root.helperSetupModalOpen || root.scheduleReaderOpen
+    // Full-bleed detail readers (ScheduleNoticeOverlay, chatReaderOverlay) keep
+    // AppHeader visible just like HomePage and CommitmentPage; only the dimmed
+    // scrim modal hides the header bar.
+    readonly property bool hideHeaderChrome: root.helperSetupModalOpen
     readonly property string offerStatus: root.liveOffer ? (root.liveOffer.status || "offer") : ""
     readonly property bool offerAcceptPending: root.heroMode === "offer"
         && ((homeFeedStore.offerActionPending && homeFeedStore.offerActionName === "accept")
@@ -2066,9 +2070,9 @@ Item {
         id: fullscreenBackWrapper
         z: 5
         anchors.left: parent.left
-        anchors.leftMargin: 48
+        anchors.leftMargin: 56
         anchors.top: parent.top
-        anchors.topMargin: 48
+        anchors.topMargin: root.topInset + 4
         width: fullscreenBackButton.width
         height: fullscreenBackButton.height
         opacity: root.fullscreenControlsOpacity
@@ -2155,16 +2159,36 @@ Item {
         id: chatReaderOverlay
         z: 6
         anchors.fill: parent
-        color: "#070A09"
+        color: theme.colors.stageSurface
         visible: homeFeedStore.activeChatId.length > 0
+
+        // Absorb pointer events so taps cannot pass through to HomePage.
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        // Exact same top-left cyan ambient wash as HomePage and CommitmentPage.
+        Rectangle {
+            x: -120
+            y: -140
+            width: 760
+            height: 580
+            radius: 380
+            opacity: 0.9
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#1B81D8D7" }
+                GradientStop { position: 0.65; color: "#0681D8D7" }
+                GradientStop { position: 1.0; color: "#00000000" }
+            }
+        }
 
         Column {
             id: chatReaderCol
             anchors.fill: parent
             anchors.leftMargin: 56
             anchors.rightMargin: 56
-            anchors.topMargin: 28
-            anchors.bottomMargin: 28
+            anchors.topMargin: root.topInset
+            anchors.bottomMargin: 36
             spacing: 16
 
             Item {
@@ -2473,6 +2497,7 @@ Item {
         id: scheduleNoticeOverlay
         z: 6
         anchors.fill: parent
+        topInset: root.topInset
         open: root.scheduleReaderOpen
         reviewMode: root.scheduleReaderReviewMode
         notices: root.scheduleReaderReviewMode

@@ -110,10 +110,6 @@ ApplicationWindow {
             readonly property bool fullBleedSubPage: nav.depth > 1
                 && (nav.currentPage === "CommitmentPage.qml"
                     || nav.currentPage === "TaskStagePage.qml")
-            readonly property bool subPageModalOpen: stage.fullBleedSubPage
-                && pageLoader.status === Loader.Ready
-                && pageLoader.item !== null
-                && pageLoader.item.modalOverlayOpen === true
 
             // The home page is the bottom of nav's stack (depth 1). It is
             // created once and only hidden while another page is up, not
@@ -155,11 +151,11 @@ ApplicationWindow {
                 when: pageLoader.status === Loader.Ready && stage.fullBleedSubPage
             }
 
-            // Shared header band: 76 px ambient status bar on HomePage and
-            // consumer sub-pages (CommitmentPage / TaskStagePage), or 112 px
-            // hardware diagnostic header on Dev/Test/Debug pages. Smoothly
-            // fades and lifts away via a Translate transform as the mascot
-            // zooms in, and hides when a fullscreen modal reader is open.
+            // Shared header band: 76 px ambient status bar on HomePage and all
+            // consumer pages/readers (CommitmentPage, ScheduleNoticeOverlay,
+            // TaskStagePage), or 112 px hardware diagnostic header on Dev/Test
+            // pages. Smoothly fades away when the mascot zooms in or a scrim
+            // confirmation dialog is shown.
             AppHeader {
                 id: header
                 anchors.left: parent.left
@@ -168,8 +164,8 @@ ApplicationWindow {
                 height: implicitHeight
                 showClock: stage.ambientChrome
                 opacity: nav.depth === 1
-                         ? (homePage.modalOverlayOpen ? 0.0 : homePage.homeUiOpacity)
-                         : (stage.subPageModalOpen ? 0.0 : 1.0)
+                         ? (homePage.hideHeaderChrome ? 0.0 : homePage.homeUiOpacity)
+                         : 1.0
                 visible: opacity > 0.001
                 devEntryEnabled: nav.depth === 1 && !homePage.modalOverlayOpen && !homePage.mascotFullscreen && homePage.fullscreenProgress < 0.05
                 onDevMenuRequested: nav.push("DevMenuPage.qml")

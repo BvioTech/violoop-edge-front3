@@ -11,7 +11,6 @@ Rectangle {
     // Passed from AppShell (`header.height`, 76 px) so this full-bleed canvas
     // paints seamlessly behind the shared ambient AppHeader with zero seam.
     property int topInset: 0
-    readonly property bool modalOverlayOpen: root.detailOpen
 
     property string selectedFilter: "all"
     property string detailItemId: ""
@@ -401,6 +400,7 @@ Rectangle {
         width: 760
         height: 580
         radius: 380
+        opacity: 0.9
         gradient: Gradient {
             GradientStop { position: 0.0; color: "#1B81D8D7" }
             GradientStop { position: 0.65; color: "#0681D8D7" }
@@ -854,25 +854,26 @@ Rectangle {
             anchors.fill: parent
         }
 
-        // Same ambient cyan wash as HomePage and list view
+        // Exact same ambient cyan wash as HomePage and list view
         Rectangle {
             x: -120
             y: -140
             width: 760
             height: 580
             radius: 380
+            opacity: 0.9
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#1681D8D7" }
-                GradientStop { position: 0.65; color: "#0581D8D7" }
+                GradientStop { position: 0.0; color: "#1B81D8D7" }
+                GradientStop { position: 0.65; color: "#0681D8D7" }
                 GradientStop { position: 1.0; color: "#00000000" }
             }
         }
 
         Item {
             anchors.fill: parent
-            anchors.leftMargin: 58
-            anchors.rightMargin: 58
-            anchors.topMargin: 44
+            anchors.leftMargin: 56
+            anchors.rightMargin: 56
+            anchors.topMargin: root.topInset
             anchors.bottomMargin: 36
 
             // Fixed top bar: [‹ 返回台账] ................ [● 状态]

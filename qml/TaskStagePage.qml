@@ -9,7 +9,6 @@ Rectangle {
     color: theme.colors.stageSurface
 
     property int topInset: 0
-    readonly property bool modalOverlayOpen: false
     property string selectedFilter: "all"
     property string expandedSessionId: ""
     property string pendingScrollSessionId: ""
@@ -170,6 +169,7 @@ Rectangle {
         width: 760
         height: 580
         radius: 380
+        opacity: 0.9
         gradient: Gradient {
             GradientStop { position: 0.0; color: "#1B81D8D7" }
             GradientStop { position: 0.65; color: "#0681D8D7" }
@@ -187,7 +187,7 @@ Rectangle {
         Item {
             id: headerBar
             width: parent.width
-            height: 98
+            height: 92
 
             Row {
                 anchors.left: parent.left
