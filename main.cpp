@@ -10,6 +10,8 @@
 #include <QtQml>
 
 #include "src/ClipPlayer.h"
+#include "src/CommitmentStore.h"
+#include "src/HomeFeedStore.h"
 #include "src/HomeStore.h"
 #include "src/JournalLog.h"
 #include "src/LocaleStore.h"
@@ -115,6 +117,14 @@ int main(int argc, char *argv[])
     // SSE `plan.*` / `task_session.*`), driving both HomePage's Agent status
     // cards and MascotInputs' Working condition.
     auto *taskSessionStore = new TaskSessionStore(5000, &engine);
+    // Read-only proactive ledger / to-do store (`/todo/status` gate +
+    // `/todo/list` while CommitmentPage is open), isolated on its own RestClient.
+    auto *todoRest = new RestClient(&engine);
+    auto *commitments = new CommitmentStore(10000, 5000, &engine);
+    // Live homepage feed (PC-synced proactive offer + TabTab drafts + helper
+    // notices + recent chats), isolated on its own RestClient.
+    auto *homeFeedRest = new RestClient(&engine);
+    auto *homeFeed = new HomeFeedStore(30000, &engine);
     auto *nav = new NavController(QStringLiteral("HomePage.qml"), &engine);
     auto *screenOverlay = new ScreenOverlay(&engine);
     auto *systemStats = new SystemStats(&engine);
@@ -147,8 +157,12 @@ int main(int argc, char *argv[])
     QObject::connect(rest, &RestClient::requestFailed, locale,
                      [locale](const QString &path) { locale->snapshotReceived(path, 0, QString()); });
     prompts->setChinese(locale->isZh());
+    voiceCall->setChinese(locale->isZh());
     QObject::connect(locale, &LocaleStore::languageChanged, prompts,
-                     [prompts, locale]() { prompts->setChinese(locale->isZh()); });
+                     [prompts, voiceCall, locale]() {
+                         prompts->setChinese(locale->isZh());
+                         voiceCall->setChinese(locale->isZh());
+                     });
     QObject::connect(stress, &StressStore::getRequested, stressRest, &RestClient::get);
     QObject::connect(stress, &StressStore::postRequested, stressRest, &RestClient::postJson);
     QObject::connect(stressRest, &RestClient::requestSucceeded, stress, &StressStore::responseReceived);
@@ -193,6 +207,20 @@ int main(int argc, char *argv[])
                      [mascotInputs, taskSessionStore]() {
                          mascotInputs->setActiveTaskSession(taskSessionStore->primarySessionId());
                      });
+    QObject::connect(commitments, &CommitmentStore::getRequested, todoRest, &RestClient::get);
+    QObject::connect(todoRest, &RestClient::requestSucceeded, commitments, &CommitmentStore::responseReceived);
+    QObject::connect(todoRest, &RestClient::requestFailed, commitments, &CommitmentStore::requestFailed);
+    QObject::connect(sse, &SseClient::connected, homeFeed, &HomeFeedStore::eventsConnected);
+    QObject::connect(sse, &SseClient::eventReceived, homeFeed, &HomeFeedStore::eventReceived);
+    QObject::connect(homeFeed, &HomeFeedStore::getRequested, homeFeedRest, &RestClient::get);
+    QObject::connect(homeFeed, &HomeFeedStore::postRequested, homeFeedRest, &RestClient::postJson);
+    QObject::connect(homeFeedRest, &RestClient::requestSucceeded, homeFeed, &HomeFeedStore::responseReceived);
+    QObject::connect(homeFeedRest, &RestClient::requestFailed, homeFeed, &HomeFeedStore::requestFailed);
+    QObject::connect(homeFeed, &HomeFeedStore::feedChanged, commitments,
+                     [commitments, taskSessionStore, homeFeed]() {
+                         commitments->setAccountId(homeFeed->accountId());
+                         taskSessionStore->setAccountId(homeFeed->accountId());
+                     });
     // For looking at a conversation phase without starting a voice
     // session, e.g. EDGE_KIOSK_MASCOT_CONVERSATION=listening (the
     // backend's names, see MascotInputs.h). Unset in normal use.
@@ -227,6 +255,8 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("stressStore", stress);
     engine.rootContext()->setContextProperty("voiceCall", voiceCall);
     engine.rootContext()->setContextProperty("taskSessionStore", taskSessionStore);
+    engine.rootContext()->setContextProperty("commitmentStore", commitments);
+    engine.rootContext()->setContextProperty("homeFeedStore", homeFeed);
     engine.rootContext()->setContextProperty("systemStats", systemStats);
     engine.rootContext()->setContextProperty("perfRecorder", perfRecorder);
     engine.rootContext()->setContextProperty("mascot", mascot);
@@ -300,19 +330,25 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("promptMascotUrl",
                                              QUrl::fromLocalFile(promptMascotPath));
 
-    // Full-screen wall-phone call assets (base plate image + 3D detachable
-    // receiver glTF): proprietary design assets kept beside the executable.
+    // Full-screen wall-phone call assets (base plate image, home shortcut icon,
+    // and 3D detachable receiver glTF): proprietary design assets kept beside the executable.
     const QString callArtDir =
         QCoreApplication::applicationDirPath() + QStringLiteral("/assets/call/");
     const QString callWallBasePath = callArtDir + QStringLiteral("wall-visortech-base.png");
+    const QString callWallShortcutPath = callArtDir + QStringLiteral("wall-phone-shortcut.png");
+    const QString callWallShortcutActivePath = callArtDir + QStringLiteral("wall-phone-shortcut-active.png");
     const QString callWallReceiverModelPath =
         callArtDir + QStringLiteral("wall-phone-receiver.glb");
-    for (const QString &path : {callWallBasePath, callWallReceiverModelPath}) {
+    for (const QString &path : {callWallBasePath, callWallShortcutPath, callWallShortcutActivePath, callWallReceiverModelPath}) {
         if (!QFile::exists(path))
             qWarning() << "main: call asset is missing:" << path;
     }
     engine.rootContext()->setContextProperty("callWallBaseUrl",
                                              QUrl::fromLocalFile(callWallBasePath));
+    engine.rootContext()->setContextProperty("callWallShortcutUrl",
+                                             QUrl::fromLocalFile(callWallShortcutPath));
+    engine.rootContext()->setContextProperty("callWallShortcutActiveUrl",
+                                             QUrl::fromLocalFile(callWallShortcutActivePath));
     engine.rootContext()->setContextProperty("callWallReceiverModelUrl",
                                              QUrl::fromLocalFile(callWallReceiverModelPath));
 
@@ -342,6 +378,8 @@ int main(int argc, char *argv[])
     sse->start();
     status->start();
     home->start();
+    homeFeed->start();
+    commitments->startStatus();
 
     return app.exec();
 }

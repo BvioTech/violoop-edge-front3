@@ -25,21 +25,21 @@ Rectangle {
     readonly property bool hasSteps: totalSteps > 0
     readonly property color stateAccent: isBusy ? theme.colors.accent : theme.colors.ok
     readonly property string tagText: !isBusy
-        ? "已完成"
-        : (hasSteps ? ("执行中 · " + completedSteps + "/" + totalSteps) : "Agent 执行中")
+        ? i18n.agentTaskCompleted
+        : (hasSteps ? (i18n.agentTaskRunningShort + " · " + completedSteps + "/" + totalSteps) : i18n.agentTaskRunning)
     readonly property string stepSummary: {
         if (!isBusy) {
             if (currentStepDetail.length > 0)
                 return currentStepDetail
-            return hasSteps ? ("已完成全部 " + totalSteps + " 个步骤") : "任务已完成"
+            return hasSteps ? i18n.agentTaskAllStepsDone(totalSteps) : i18n.agentTaskDoneSummary
         }
         if (hasSteps && currentStepTitle.length > 0) {
             const idx = currentStepNumber > 0 ? currentStepNumber : Math.min(totalSteps, completedSteps + 1)
-            return "步骤 " + idx + "/" + totalSteps + " · " + currentStepTitle
+            return i18n.agentTaskStepLine(idx, totalSteps, currentStepTitle)
         }
         if (currentStepDetail.length > 0)
             return currentStepDetail
-        return "Agent 正在后台处理任务…"
+        return i18n.agentTaskRunningFallback
     }
 
     implicitWidth: 1132
@@ -96,7 +96,8 @@ Rectangle {
 
         Text {
             width: parent.width - pulseDot.width - titleRow.spacing
-            text: root.title.length > 0 ? root.title : "正在处理任务"
+            text: root.title.length > 0 ? root.title : i18n.agentTaskDefaultTitle
+            textFormat: Text.PlainText
             color: theme.colors.text
             font: theme.type.headlineMedium
             elide: Text.ElideRight
@@ -118,6 +119,7 @@ Rectangle {
         Text {
             width: parent.width - rightStatus.implicitWidth - statusRow.spacing
             text: root.stepSummary
+            textFormat: Text.PlainText
             color: theme.colors.textMuted
             font: theme.type.bodyLarge
             elide: Text.ElideRight
@@ -128,8 +130,8 @@ Rectangle {
         Text {
             id: rightStatus
             text: !root.isBusy
-                ? "DONE"
-                : (root.hasSteps ? (Math.round(Math.max(0, Math.min(1, root.progress)) * 100) + "%") : "WORKING")
+                ? i18n.agentTaskDoneBadge
+                : (root.hasSteps ? (Math.round(Math.max(0, Math.min(1, root.progress)) * 100) + "%") : i18n.agentTaskWorkingBadge)
             color: root.stateAccent
             font: theme.type.labelLarge
             anchors.verticalCenter: parent.verticalCenter
