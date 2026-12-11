@@ -47,6 +47,24 @@ void TaskSessionStore::setSelectedSessionId(const QString &sessionId)
     emit selectedSessionIdChanged();
 }
 
+void TaskSessionStore::setAccountId(const QString &accountId)
+{
+    if (m_hasAccountId && m_accountId == accountId)
+        return;
+    m_hasAccountId = true;
+    m_accountId = accountId;
+    m_hasAuthoritativeFeed = false;
+    noteMutation();
+    const bool hadData = !m_projected.isEmpty() || !m_primarySessionId.isEmpty();
+    m_projected.clear();
+    m_primarySessionId.clear();
+    if (hadData)
+        emit sessionsChanged();
+    updatePoll();
+    if (!accountId.isEmpty())
+        requestSnapshot();
+}
+
 void TaskSessionStore::requestSnapshot()
 {
     // Keep at most one /task-sessions/active GET in flight so out-of-order
@@ -255,6 +273,10 @@ QVariantMap TaskSessionStore::projectEntry(const QJsonObject &item, bool isBusy)
            : (isWaitingApproval ? QStringLiteral("approval")
               : (effectivelyBusy ? QStringLiteral("running") : QStringLiteral("done"))));
 
+    qint64 updatedAtMs = static_cast<qint64>(item.value(QLatin1String("completedAt")).toDouble(0.0));
+    if (updatedAtMs <= 0)
+        updatedAtMs = static_cast<qint64>(item.value(QLatin1String("stateUpdatedAt")).toDouble(0.0));
+
     QVariantMap map;
     map.insert(QStringLiteral("sessionId"), sessionId);
     map.insert(QStringLiteral("title"), title);
@@ -274,6 +296,7 @@ QVariantMap TaskSessionStore::projectEntry(const QJsonObject &item, bool isBusy)
     map.insert(QStringLiteral("currentStepTitle"), currentStepTitle);
     map.insert(QStringLiteral("currentStepDetail"), currentStepDetail);
     map.insert(QStringLiteral("pendingPrompt"), pendingPrompt);
+    map.insert(QStringLiteral("updatedAtMs"), QVariant::fromValue<qint64>(updatedAtMs));
     map.insert(QStringLiteral("isWaiting"), isWaiting);
     map.insert(QStringLiteral("isBusy"), effectivelyBusy);
     return map;

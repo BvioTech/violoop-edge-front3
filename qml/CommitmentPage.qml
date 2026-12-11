@@ -19,6 +19,34 @@ Rectangle {
     property var detailSnapshot: null
     property string lastAccountId: ""
 
+    // Smooth live animation signals for running/waiting cards inside the unified ledger
+    property real liveWave: 0.0
+    NumberAnimation on liveWave {
+        from: 0.0
+        to: 1.0
+        duration: 1800
+        loops: Animation.Infinite
+        running: root.visible && !root.detailOpen && root.hasLiveRunningItem
+    }
+
+    property real pulseLevel: 0.65
+    SequentialAnimation on pulseLevel {
+        loops: Animation.Infinite
+        running: root.visible && !root.detailOpen && root.hasLiveRunningItem
+        NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 0.45; duration: 900; easing.type: Easing.InOutSine }
+    }
+
+    readonly property bool hasLiveRunningItem: {
+        const list = root.combinedItems || []
+        for (let i = 0; i < list.length; ++i) {
+            const st = list[i] ? (list[i].status || "") : ""
+            if (st === "running" || st === "waiting_reply" || st === "approval" || st === "preparing")
+                return true
+        }
+        return false
+    }
+
     readonly property var activeDetailItem: {
         const list = root.combinedItems || []
         if (root.detailItemId.length > 0) {
@@ -133,6 +161,11 @@ Rectangle {
     function openDetail(item) {
         if (!root.canOpenItem(item))
             return
+        if (item.isLiveTask === true && item.sessionId && item.sessionId.length > 0) {
+            taskSessionStore.selectedSessionId = item.sessionId
+            nav.push("TaskStagePage.qml")
+            return
+        }
         const prevSid = root.detailSessionId
         const nextSid = item.sessionId || ""
         root.detailItemId = item.id || ""
@@ -150,6 +183,7 @@ Rectangle {
     Component.onCompleted: {
         root.lastAccountId = homeFeedStore.accountId
         commitmentStore.startList()
+        taskSessionStore.requestSnapshot()
     }
     Component.onDestruction: {
         root.closeDetail()
@@ -169,49 +203,138 @@ Rectangle {
 
     onSelectedFilterChanged: ledgerFlick.contentY = 0
 
-    // Merge persisted account-scoped proactive handoffs (`/todo/list`),
-    // real-time PC TabTab drafts, and the live active offer (`homeFeedStore`),
-    // deduplicated by id/sessionId and ordered newest-first.
+    // Unified Task Ledger merge with strict sessionId deduplication and clear
+    // source priority:
+    //   1. Live running / waiting tasks (`taskSessionStore.sessions`)
+    //   2. Live active offer (`homeFeedStore.offer`)
+    //   3. Persisted account-scoped proactive + task history (`/todo/list`)
+    //   4. Live PC TabTab drafts (`homeFeedStore.drafts`)
     readonly property var combinedItems: {
         const out = []
         const seen = {}
         const seenSessions = {}
         const persisted = commitmentStore.items || []
+        const persistedBySession = {}
         for (let i = 0; i < persisted.length; ++i) {
-            const item = persisted[i]
-            const key = item.id || ("row:" + i)
-            if (seen[key])
-                continue
-            seen[key] = true
-            if (item.sessionId && item.sessionId.length > 0)
-                seenSessions[item.sessionId] = true
-            out.push(item)
+            const p = persisted[i]
+            if (p && p.sessionId && p.sessionId.length > 0 && !persistedBySession[p.sessionId])
+                persistedBySession[p.sessionId] = p
         }
+
+        // Priority 1: Live running / waiting / recently-completed tasks
+        const liveTasks = taskSessionStore.sessions || []
+        for (let i = 0; i < liveTasks.length; ++i) {
+            const t = liveTasks[i]
+            if (!t || !t.sessionId || t.sessionId.length === 0)
+                continue
+            const sid = t.sessionId
+            if (seenSessions[sid])
+                continue
+            seenSessions[sid] = true
+            const key = "live:" + sid
+            seen[key] = true
+            const base = persistedBySession[sid] || null
+            const st = t.status || (t.isBusy ? "running" : "done")
+            const isLiveTask = t.isBusy === true || t.isWaiting === true
+            let preview = ""
+            if (!isLiveTask && base && base.draftRef && base.draftRef.length > 0) {
+                // Keep stored persisted result intact for recently completed entries
+                preview = base.draftRef
+            } else if (st === "waiting_reply" || st === "approval") {
+                preview = (t.pendingPrompt && t.pendingPrompt.length > 0)
+                    ? t.pendingPrompt
+                    : (st === "waiting_reply" ? i18n.agentTaskWaitingReplyFallback : i18n.agentTaskWaitingApprovalFallback)
+            } else if (t.currentStepTitle && t.currentStepTitle.length > 0) {
+                if (t.totalSteps > 0) {
+                    const idx = t.currentStepNumber > 0
+                        ? t.currentStepNumber
+                        : Math.min(t.totalSteps, (t.completedSteps || 0) + 1)
+                    preview = i18n.agentTaskStepLine(idx, t.totalSteps, t.currentStepTitle)
+                } else {
+                    preview = t.currentStepTitle
+                }
+            } else if (t.currentStepDetail && t.currentStepDetail.length > 0) {
+                preview = t.currentStepDetail
+            } else if (t.isBusy) {
+                preview = i18n.stageWorkingDetail
+            } else if (base && base.draftRef) {
+                preview = base.draftRef
+            }
+            const inferredKind = base && base.kind
+                ? base.kind
+                : (sid.indexOf("voice_") === 0 ? "voice" : "task")
+            const bestTs = (t.updatedAtMs && t.updatedAtMs > 0)
+                ? t.updatedAtMs
+                : (base && base.askedAtMs ? base.askedAtMs : 0)
+            out.push({
+                id: (!isLiveTask && base && base.id) ? base.id : key,
+                sessionId: sid,
+                fromWho: (t.title && t.title.length > 0)
+                    ? t.title
+                    : (base && base.fromWho ? base.fromWho : i18n.agentTaskDefaultTitle),
+                ask: base ? (base.ask || "") : "",
+                kind: inferredKind,
+                status: st,
+                sourceApp: base ? (base.sourceApp || "") : "",
+                draftRef: preview,
+                keywords: base ? (base.keywords || "") : "",
+                askedAtMs: bestTs,
+                isLiveTask: isLiveTask,
+                hasPlan: t.hasPlan === true,
+                totalSteps: t.totalSteps || 0,
+                completedSteps: t.completedSteps || 0,
+                progress: t.progress || 0
+            })
+        }
+
+        // Priority 2: Live active PC offer (preserving persisted result fields if sharing a sessionId)
         if (homeFeedStore.hasOffer) {
             const o = homeFeedStore.offer
             const oSid = o.sessionId || ""
             const oInst = o.instanceId || ""
             const oKey = "offer:" + (o.id || "live") + (oInst.length > 0 ? (":" + oInst) : "")
             if (!seen[oKey] && (oSid.length === 0 || !seenSessions[oSid])) {
+                const oBase = oSid.length > 0 ? (persistedBySession[oSid] || null) : null
                 seen[oKey] = true
                 if (oSid.length > 0)
                     seenSessions[oSid] = true
+                const oStatus = o.status === "submitted"
+                    ? (o.source === "device_proactive" ? "fulfilled" : "running")
+                    : (o.status || "offer")
+                const oDraft = (oBase && oBase.draftRef && oBase.draftRef.length > 0)
+                    ? oBase.draftRef
+                    : (o.statusDetail || "")
                 out.push({
                     id: oKey,
                     sessionId: oSid,
-                    fromWho: o.title || i18n.ledgerDefaultTitle,
-                    ask: o.body || o.rationale || "",
-                    kind: "proactive",
-                    status: o.status === "submitted"
-                        ? (o.source === "device_proactive" ? "fulfilled" : "running")
-                        : (o.status || "offer"),
-                    sourceApp: o.recipient || "",
-                    draftRef: o.statusDetail || "",
-                    keywords: "",
-                    askedAtMs: o.updatedAtMs || 0
+                    fromWho: o.title || (oBase && oBase.fromWho ? oBase.fromWho : i18n.ledgerDefaultTitle),
+                    ask: (o.body && o.body.length > 0) ? o.body : (o.rationale || (oBase ? (oBase.ask || "") : "")),
+                    kind: (oBase && oBase.kind) ? oBase.kind : "proactive",
+                    status: oStatus,
+                    sourceApp: (o.recipient && o.recipient.length > 0) ? o.recipient : (oBase ? (oBase.sourceApp || "") : ""),
+                    draftRef: oDraft,
+                    keywords: oBase ? (oBase.keywords || "") : "",
+                    askedAtMs: (o.updatedAtMs && o.updatedAtMs > 0) ? o.updatedAtMs : (oBase ? (oBase.askedAtMs || 0) : 0)
                 })
             }
         }
+
+        // Priority 3: Persisted proactive + actionable task history (`/todo/list`)
+        for (let i = 0; i < persisted.length; ++i) {
+            const item = persisted[i]
+            if (!item)
+                continue
+            const key = item.id || ("row:" + i)
+            const sid = item.sessionId || ""
+            if (seen[key] || (sid.length > 0 && seenSessions[sid]))
+                continue
+            seen[key] = true
+            if (sid.length > 0)
+                seenSessions[sid] = true
+            out.push(item)
+        }
+
+        // Priority 4: Live PC TabTab drafts
         const drafts = homeFeedStore.drafts || []
         for (let i = 0; i < drafts.length; ++i) {
             const d = drafts[i]
@@ -232,11 +355,32 @@ Rectangle {
                 askedAtMs: d.stampMs || 0
             })
         }
-        out.sort(function (a, b) { return (b.askedAtMs || 0) - (a.askedAtMs || 0) })
+
+        // Pin active / waiting tasks at the top, then sort newest-first.
+        out.sort(function (a, b) {
+            const aPin = root.isPinnedActiveStatus(a.status) ? 1 : 0
+            const bPin = root.isPinnedActiveStatus(b.status) ? 1 : 0
+            if (aPin !== bPin)
+                return bPin - aPin
+            return (b.askedAtMs || 0) - (a.askedAtMs || 0)
+        })
         return out
     }
 
-    function itemBucket(status) {
+    function isPinnedActiveStatus(status) {
+        return status === "running"
+            || status === "waiting_reply"
+            || status === "approval"
+            || status === "preparing"
+            || status === "offer"
+    }
+
+    function isWaitingStatus(status) {
+        return status === "waiting_reply" || status === "approval" || status === "offer"
+    }
+
+    function itemBucket(item) {
+        const status = item ? (item.status || "") : ""
         switch (status) {
         case "fulfilled":
         case "done":
@@ -245,6 +389,9 @@ Rectangle {
         case "dismissed":
         case "stale":
             return "done"
+        case "failed":
+        case "error":
+            return (item && item.isLiveTask === true) ? "active" : "done"
         default:
             return "active"
         }
@@ -256,7 +403,7 @@ Rectangle {
             return all
         const out = []
         for (let i = 0; i < all.length; ++i) {
-            if (root.itemBucket(all[i].status) === root.selectedFilter)
+            if (root.itemBucket(all[i]) === root.selectedFilter)
                 out.push(all[i])
         }
         return out
@@ -268,6 +415,7 @@ Rectangle {
         case "preparing":
         case "pending":
         case "running":
+        case "waiting_reply":
         case "offer":
         case "approval":
         case "drafted":
@@ -294,7 +442,8 @@ Rectangle {
         case "preparing":
         case "pending":
         case "running":
-            return theme.colors.stageWorking
+            return "#5DE2EC"
+        case "waiting_reply":
         case "approval":
         case "offer":
             return theme.colors.stageAttention
@@ -319,6 +468,7 @@ Rectangle {
         case "pending":
         case "running":
             return theme.colors.stageChipWorking
+        case "waiting_reply":
         case "approval":
         case "offer":
             return theme.colors.stageChipAttention
@@ -338,6 +488,8 @@ Rectangle {
             return i18n.ledgerStatePreparing
         case "running":
             return i18n.ledgerStateRunning
+        case "waiting_reply":
+            return i18n.ledgerStateWaitingReply
         case "offer":
         case "approval":
             return i18n.ledgerStateOffer
@@ -374,11 +526,32 @@ Rectangle {
             return sourceApp
         if (kind === "proactive")
             return i18n.ledgerSourceProactive
+        if (kind === "voice")
+            return i18n.ledgerSourceVoice
         if (kind === "task")
             return i18n.ledgerSourceTask
         if (kind && kind.length > 0)
             return kind.toUpperCase()
         return i18n.ledgerSourceAgent
+    }
+
+    function inlineBarOpacity(segIdx, totalSegs, item) {
+        if (!item)
+            return 0.22
+        const st = item.status || ""
+        if (item.totalSteps > 0) {
+            const filled = Math.round(Math.max(0, Math.min(1, item.progress || 0)) * totalSegs)
+            if (segIdx < filled)
+                return 1.0
+            if (st === "running" && segIdx === filled)
+                return 0.35 + 0.55 * root.pulseLevel
+            return 0.20
+        }
+        if (st === "waiting_reply" || st === "approval")
+            return segIdx < 5 ? (0.45 + 0.55 * root.pulseLevel) : 0.20
+        const pos = root.liveWave * (totalSegs + 2) - 1
+        const dist = Math.abs(segIdx - pos)
+        return dist < 2.0 ? Math.max(0.24, 1.0 - dist * 0.38) : 0.20
     }
 
     function previewTextFor(item) {
@@ -630,6 +803,8 @@ Rectangle {
                             readonly property var item: modelData
                             readonly property bool canOpen: root.canOpenItem(item)
                             readonly property bool highlighted: root.isHighlightedStatus(item.status)
+                            readonly property bool waiting: root.isWaitingStatus(item.status)
+                            readonly property bool running: item.status === "running"
                             readonly property bool errored: root.isErrorStatus(item.status)
                             readonly property color accent: root.statusAccent(item.status)
                             readonly property string sourceText: root.sourceLabel(item.sourceApp, item.kind)
@@ -640,10 +815,12 @@ Rectangle {
                             implicitHeight: cardCol.implicitHeight + 52
                             height: implicitHeight
                             radius: 28
-                            border.width: 1
+                            border.width: (waiting || running) ? 1.5 : 1
                             border.color: errored
                                           ? "#6E4339"
-                                          : (highlighted ? "#42776A" : "#24332E")
+                                          : (waiting
+                                             ? "#9E763E"
+                                             : (running ? "#3A7D82" : (highlighted ? "#42776A" : "#24332E")))
                             scale: (cardArea.pressed && canOpen) ? 0.992 : 1.0
                             opacity: (cardArea.pressed && canOpen) ? 0.86 : 1.0
                             Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
@@ -654,13 +831,21 @@ Rectangle {
                                     position: 0.0
                                     color: entryCard.errored
                                            ? "#251A18"
-                                           : (entryCard.highlighted ? "#1B2D28" : "#131B19")
+                                           : (entryCard.waiting
+                                              ? "#2B2115"
+                                              : (entryCard.running
+                                                 ? "#182D2E"
+                                                 : (entryCard.highlighted ? "#1B2D28" : "#131B19")))
                                 }
                                 GradientStop {
                                     position: 1.0
                                     color: entryCard.errored
                                            ? "#14100F"
-                                           : (entryCard.highlighted ? "#101917" : "#0D1211")
+                                           : (entryCard.waiting
+                                              ? "#14100B"
+                                              : (entryCard.running
+                                                 ? "#0C1517"
+                                                 : (entryCard.highlighted ? "#101917" : "#0D1211")))
                                 }
                             }
 
@@ -675,7 +860,11 @@ Rectangle {
                                 height: 1
                                 color: entryCard.errored
                                        ? "#2CEFA38E"
-                                       : (entryCard.highlighted ? "#3381D8D7" : "#16FFFFFF")
+                                       : (entryCard.waiting
+                                          ? "#44E7BD7D"
+                                          : (entryCard.running
+                                             ? "#445DE2EC"
+                                             : (entryCard.highlighted ? "#3381D8D7" : "#16FFFFFF")))
                             }
 
                             MouseArea {
@@ -713,6 +902,7 @@ Rectangle {
                                             height: 10
                                             radius: 5
                                             color: entryCard.accent
+                                            opacity: (entryCard.running || entryCard.waiting) ? root.pulseLevel : 1.0
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
 
@@ -790,7 +980,25 @@ Rectangle {
                                     elide: Text.ElideRight
                                 }
 
-                                // Row 4: Quiet right-aligned detail affordance
+                                // Optional inline segmented energy strip for active running/waiting tasks
+                                Row {
+                                    visible: entryCard.running || entryCard.waiting
+                                    width: parent.width
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: 12
+                                        delegate: Rectangle {
+                                            width: (cardCol.width - 11 * 8) / 12
+                                            height: 8
+                                            radius: 4
+                                            color: entryCard.accent
+                                            opacity: root.inlineBarOpacity(index, 12, entryCard.item)
+                                        }
+                                    }
+                                }
+
+                                // Row 4: Quiet right-aligned detail / progress affordance
                                 Item {
                                     visible: entryCard.canOpen
                                     width: parent.width
@@ -802,8 +1010,10 @@ Rectangle {
                                         spacing: 6
 
                                         Text {
-                                            text: i18n.ledgerViewDetail
-                                            color: "#96CFC2"
+                                            text: entryCard.item.isLiveTask === true
+                                                  ? i18n.ledgerViewProgress
+                                                  : i18n.ledgerViewDetail
+                                            color: entryCard.waiting ? "#E8C78E" : "#96CFC2"
                                             font.family: theme.fontFamily
                                             font.pixelSize: 23
                                             font.weight: Font.Medium
@@ -812,7 +1022,7 @@ Rectangle {
 
                                         Text {
                                             text: "›"
-                                            color: "#96CFC2"
+                                            color: entryCard.waiting ? "#E8C78E" : "#96CFC2"
                                             font.pixelSize: 28
                                             font.weight: Font.Medium
                                             anchors.verticalCenter: parent.verticalCenter

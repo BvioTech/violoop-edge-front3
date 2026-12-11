@@ -214,6 +214,22 @@ private slots:
         QCOMPARE(approval.value(QStringLiteral("status")).toString(), QStringLiteral("approval"));
         QCOMPARE(approval.value(QStringLiteral("isWaiting")).toBool(), true);
         QCOMPARE(approval.value(QStringLiteral("pendingPrompt")).toString(), QStringLiteral("确认删除临时目录？"));
+
+        // Account switch clears cached tasks, discards stale in-flight reply,
+        // and triggers a fresh snapshot for the new account.
+        QStringList requested;
+        QObject::connect(&store, &TaskSessionStore::snapshotWanted, &store,
+                         [&requested](const QString &p) { requested.append(p); });
+        store.setAccountId(QStringLiteral("acc-A"));
+        QCOMPARE(store.sessions().size(), 0);
+        QCOMPARE(requested.size(), 1);
+        store.setAccountId(QStringLiteral("acc-B"));
+        // Stale response for acc-A arrives after switching to acc-B: must be
+        // ignored and immediately trigger the replacement fetch for acc-B.
+        store.snapshotReceived(TaskSessionStore::activePath(), 200,
+                               QStringLiteral(R"({"success":true,"data":{"sessions":[{"sessionId":"s-old","title":"Old","state":"busy"}],"recentlyCompleted":[]}})"));
+        QCOMPARE(store.sessions().size(), 0);
+        QCOMPARE(requested.size(), 2);
     }
 };
 

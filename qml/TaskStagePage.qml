@@ -312,7 +312,7 @@ Rectangle {
                         }
 
                         Text {
-                            text: i18n.scheduleBackHome
+                            text: nav.depth > 2 ? i18n.ledgerBack : i18n.scheduleBackHome
                             color: "#E4EFEA"
                             font.family: theme.fontFamily
                             font.pixelSize: 36

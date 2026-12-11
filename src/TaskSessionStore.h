@@ -30,6 +30,8 @@ public:
     QString primarySessionId() const { return m_primarySessionId; }
     QString selectedSessionId() const { return m_selectedSessionId; }
     void setSelectedSessionId(const QString &sessionId);
+    void setAccountId(const QString &accountId);
+    Q_INVOKABLE void requestSnapshot();
 
 public slots:
     void eventsConnected();
@@ -44,7 +46,6 @@ signals:
 private:
     static QVariantMap projectEntry(const QJsonObject &item, bool isBusy);
 
-    void requestSnapshot();
     void noteMutation();
     bool applySnapshotPayload(const QJsonObject &payload);
     void updatePoll();
@@ -52,6 +53,8 @@ private:
     QVariantList m_projected;
     QString m_primarySessionId;
     QString m_selectedSessionId;
+    QString m_accountId;
+    bool m_hasAccountId = false;
 
     int m_mutationSeq = 0;
     bool m_snapshotInFlight = false;

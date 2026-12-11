@@ -221,14 +221,15 @@ QtObject {
     readonly property string stageStepsUnit: zh ? "步" : "steps"
     readonly property string stageInProgressMeter: zh ? "执行中" : "In progress"
 
-    // Proactive ledger / commitment page (VioLoop-Box-UI proactive-ledger.js) -
-    readonly property string ledgerTitle: zh ? "主动事项台账" : "Proactive ledger"
-    readonly property string ledgerEmpty: zh ? "暂无主动事项记录。" : "No proactive items yet."
+    // Unified task & proactive ledger page ------------------------------------
+    readonly property string ledgerTitle: zh ? "任务台账" : "Task ledger"
+    readonly property string ledgerEmpty: zh ? "暂无任务或主动事项记录。" : "No tasks or proactive items yet."
     readonly property string ledgerLoading: zh ? "加载中…" : "Loading…"
     readonly property string ledgerRefreshFailed: zh ? "刷新失败，正在重试…" : "Failed to refresh, retrying…"
     readonly property string ledgerDefaultTitle: zh ? "主动建议" : "Suggestion"
     readonly property string ledgerStatePreparing: zh ? "准备中" : "Preparing"
     readonly property string ledgerStateRunning: zh ? "执行中" : "Running"
+    readonly property string ledgerStateWaitingReply: zh ? "等待你回复" : "Waiting for reply"
     readonly property string ledgerStateOffer: zh ? "待确认" : "Pending"
     readonly property string ledgerStateReady: zh ? "已备好" : "Ready"
     readonly property string ledgerStateCompleted: zh ? "已完成" : "Completed"
@@ -241,9 +242,11 @@ QtObject {
     readonly property string ledgerSourceFeishu: zh ? "飞书" : "Feishu"
     readonly property string ledgerSourceEmail: zh ? "邮件" : "Email"
     readonly property string ledgerSourceProactive: zh ? "主动建议" : "Proactive"
-    readonly property string ledgerSourceTask: zh ? "主动任务" : "Task"
+    readonly property string ledgerSourceTask: zh ? "桌面任务" : "Desktop"
+    readonly property string ledgerSourceVoice: zh ? "语音任务" : "Voice"
     readonly property string ledgerSourceAgent: zh ? "助手" : "Agent"
     readonly property string ledgerViewDetail: zh ? "查看详情" : "View details"
+    readonly property string ledgerViewProgress: zh ? "查看进度" : "View progress"
     readonly property string ledgerBack: zh ? "返回台账" : "Ledger"
     readonly property string ledgerFilterEmpty: zh ? "当前分类下暂无记录。" : "No items in this category."
 

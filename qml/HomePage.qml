@@ -320,6 +320,7 @@ Item {
     }
 
     readonly property bool ledgerAvailable: commitmentStore.enabled
+        || (taskSessionStore.sessions && taskSessionStore.sessions.length > 0)
         || (homeFeedStore.drafts && homeFeedStore.drafts.length > 0)
         || homeFeedStore.desktopConnected
 
