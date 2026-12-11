@@ -417,50 +417,51 @@ Rectangle {
         anchors.rightMargin: 56
         enabled: !root.detailOpen
 
-        // ── Top Navigation & Filter Bar ──────────────────────────────────────
+        // ── Top Navigation Row: [‹ 返回首页]  主动事项台账  N 项 ─────────────
         Item {
             id: ledgerHeader
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: 82
+            height: 92
 
             Row {
                 id: headerLeftRow
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 22
+                spacing: 24
 
-                // Pill back button matching ScheduleNoticeOverlay
+                // Generous touch-friendly pill back button unified across pages
                 Rectangle {
                     id: homeBackBtn
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 60
-                    width: homeBackRow.implicitWidth + 44
-                    radius: 30
+                    height: 84
+                    width: homeBackRow.implicitWidth + 68
+                    radius: 42
                     color: homeBackArea.pressed ? "#1E2B27" : "#151D1B"
-                    border.width: 1
-                    border.color: "#2C3D38"
+                    border.width: 1.5
+                    border.color: "#324640"
 
                     Row {
                         id: homeBackRow
                         anchors.centerIn: parent
-                        spacing: 8
+                        spacing: 12
 
                         Text {
                             text: "‹"
-                            color: "#DCE8E4"
-                            font.pixelSize: 34
-                            font.weight: Font.Medium
+                            color: "#E4EFEA"
+                            font.pixelSize: 48
+                            font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: -2
                         }
 
                         Text {
                             text: i18n.scheduleBackHome
-                            color: "#DCE8E4"
+                            color: "#E4EFEA"
                             font.family: theme.fontFamily
-                            font.pixelSize: 27
-                            font.weight: Font.Medium
+                            font.pixelSize: 36
+                            font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -468,7 +469,7 @@ Rectangle {
                     MouseArea {
                         id: homeBackArea
                         anchors.fill: parent
-                        anchors.margins: -8
+                        anchors.margins: -14
                         onClicked: nav.pop()
                     }
                 }
@@ -477,7 +478,7 @@ Rectangle {
                     text: i18n.ledgerTitle
                     color: "#F5F7F5"
                     font.family: theme.fontFamily
-                    font.pixelSize: 38
+                    font.pixelSize: 42
                     font.weight: Font.DemiBold
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -487,64 +488,56 @@ Rectangle {
                     text: i18n.ledgerCountLabel(root.filteredItems.length)
                     color: "#7E938C"
                     font.family: theme.fontFamily
-                    font.pixelSize: 24
+                    font.pixelSize: 26
                     font.weight: Font.Medium
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: 2
                 }
             }
+        }
 
-            // Segmented filter capsule (All / Active / Done)
-            Rectangle {
-                id: filterCapsule
-                visible: root.combinedItems.length > 0
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                height: 54
-                width: filterRow.implicitWidth + 8
-                radius: 27
-                color: "#111817"
-                border.width: 1
-                border.color: "#24322E"
+        // ── Dedicated Spacious Filter Pill Bar (All / Active / Done) ─────────
+        Row {
+            id: filterBarRow
+            visible: root.combinedItems.length > 0
+            anchors.left: parent.left
+            anchors.top: ledgerHeader.bottom
+            anchors.topMargin: 16
+            height: visible ? 74 : 0
+            spacing: 18
 
-                Row {
-                    id: filterRow
-                    anchors.centerIn: parent
-                    spacing: 4
+            Repeater {
+                model: [
+                    { id: "all",    label: i18n.stageFilterAll },
+                    { id: "active", label: i18n.stageFilterActive },
+                    { id: "done",   label: i18n.stageFilterFinished }
+                ]
+                delegate: Rectangle {
+                    readonly property bool active: root.selectedFilter === modelData.id
+                    height: 74
+                    width: Math.max(196, filterLabel.implicitWidth + 76)
+                    radius: 37
+                    color: active
+                           ? "#1E352F"
+                           : (filterArea.pressed ? "#192421" : "#131B19")
+                    border.width: active ? 1.5 : 1
+                    border.color: active ? "#4A8778" : "#283833"
 
-                    Repeater {
-                        model: [
-                            { id: "all",    label: i18n.stageFilterAll },
-                            { id: "active", label: i18n.stageFilterActive },
-                            { id: "done",   label: i18n.stageFilterFinished }
-                        ]
-                        delegate: Rectangle {
-                            readonly property bool active: root.selectedFilter === modelData.id
-                            height: 46
-                            width: filterLabel.implicitWidth + 36
-                            radius: 23
-                            color: active
-                                   ? "#1D322C"
-                                   : (filterArea.pressed ? "#182320" : "transparent")
-                            border.width: active ? 1 : 0
-                            border.color: active ? "#43776A" : "transparent"
+                    Text {
+                        id: filterLabel
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        color: active ? "#E8F7F2" : "#9BB0A9"
+                        font.family: theme.fontFamily
+                        font.pixelSize: 32
+                        font.weight: active ? Font.DemiBold : Font.Medium
+                    }
 
-                            Text {
-                                id: filterLabel
-                                anchors.centerIn: parent
-                                text: modelData.label
-                                color: active ? "#E2F4EE" : "#879A94"
-                                font.family: theme.fontFamily
-                                font.pixelSize: 23
-                                font.weight: active ? Font.DemiBold : Font.Medium
-                            }
-
-                            MouseArea {
-                                id: filterArea
-                                anchors.fill: parent
-                                onClicked: root.selectedFilter = modelData.id
-                            }
-                        }
+                    MouseArea {
+                        id: filterArea
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        onClicked: root.selectedFilter = modelData.id
                     }
                 }
             }
@@ -556,9 +549,9 @@ Rectangle {
             visible: commitmentStore.errorText.length > 0 && root.combinedItems.length > 0
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: ledgerHeader.bottom
-            anchors.topMargin: 8
-            height: visible ? 44 : 0
+            anchors.top: filterBarRow.visible ? filterBarRow.bottom : ledgerHeader.bottom
+            anchors.topMargin: 12
+            height: visible ? 46 : 0
             radius: 14
             color: "#261B18"
             border.width: 1
@@ -578,8 +571,10 @@ Rectangle {
             id: ledgerViewport
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: refreshErrorBar.visible ? refreshErrorBar.bottom : ledgerHeader.bottom
-            anchors.topMargin: 16
+            anchors.top: refreshErrorBar.visible
+                         ? refreshErrorBar.bottom
+                         : (filterBarRow.visible ? filterBarRow.bottom : ledgerHeader.bottom)
+            anchors.topMargin: 18
             anchors.bottom: parent.bottom
 
             readonly property bool listOverflows: ledgerList.implicitHeight + 56 > ledgerFlick.height + 4
@@ -886,37 +881,38 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: 72
+                height: 92
 
                 Rectangle {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 64
-                    width: detailBackRow.implicitWidth + 48
-                    radius: 32
+                    height: 84
+                    width: detailBackRow.implicitWidth + 68
+                    radius: 42
                     color: detailBackArea.pressed ? "#1E2B27" : "#151D1B"
-                    border.width: 1
-                    border.color: "#2C3D38"
+                    border.width: 1.5
+                    border.color: "#324640"
 
                     Row {
                         id: detailBackRow
                         anchors.centerIn: parent
-                        spacing: 10
+                        spacing: 12
 
                         Text {
                             text: "‹"
-                            color: "#DCE8E4"
-                            font.pixelSize: 36
-                            font.weight: Font.Medium
+                            color: "#E4EFEA"
+                            font.pixelSize: 48
+                            font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: -2
                         }
 
                         Text {
                             text: i18n.ledgerBack
-                            color: "#DCE8E4"
+                            color: "#E4EFEA"
                             font.family: theme.fontFamily
-                            font.pixelSize: 28
-                            font.weight: Font.Medium
+                            font.pixelSize: 36
+                            font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -924,7 +920,7 @@ Rectangle {
                     MouseArea {
                         id: detailBackArea
                         anchors.fill: parent
-                        anchors.margins: -8
+                        anchors.margins: -14
                         onClicked: root.closeDetail()
                     }
                 }
@@ -933,11 +929,11 @@ Rectangle {
                     visible: root.detailStatus.length > 0
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 46
-                    width: detailStatusRow.implicitWidth + 32
-                    radius: 23
+                    height: 54
+                    width: detailStatusRow.implicitWidth + 36
+                    radius: 27
                     color: root.statusChipBg(root.detailStatus)
-                    border.width: 1
+                    border.width: 1.5
                     border.color: root.statusAccent(root.detailStatus)
 
                     Row {
@@ -946,9 +942,9 @@ Rectangle {
                         spacing: 10
 
                         Rectangle {
-                            width: 10
-                            height: 10
-                            radius: 5
+                            width: 12
+                            height: 12
+                            radius: 6
                             color: root.statusAccent(root.detailStatus)
                             anchors.verticalCenter: parent.verticalCenter
                         }
@@ -957,7 +953,7 @@ Rectangle {
                             text: root.statusLabel(root.detailStatus)
                             color: root.statusAccent(root.detailStatus)
                             font.family: theme.fontFamily
-                            font.pixelSize: 23
+                            font.pixelSize: 26
                             font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
                         }

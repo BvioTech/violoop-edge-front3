@@ -130,38 +130,39 @@ Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: 76
+            height: 92
 
             Rectangle {
                 id: backBtn
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                height: 68
-                width: backRow.implicitWidth + 52
-                radius: 34
+                height: 84
+                width: backRow.implicitWidth + 68
+                radius: 42
                 color: backArea.pressed ? "#1E2B27" : "#151D1B"
-                border.width: 1
-                border.color: "#2C3D38"
+                border.width: 1.5
+                border.color: "#324640"
 
                 Row {
                     id: backRow
                     anchors.centerIn: parent
-                    spacing: 10
+                    spacing: 12
 
                     Text {
                         text: "‹"
-                        color: "#DCE8E4"
-                        font.pixelSize: 38
-                        font.weight: Font.Medium
+                        color: "#E4EFEA"
+                        font.pixelSize: 48
+                        font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: -2
                     }
 
                     Text {
                         text: i18n.scheduleBackHome
-                        color: "#DCE8E4"
+                        color: "#E4EFEA"
                         font.family: theme.fontFamily
-                        font.pixelSize: 30
-                        font.weight: Font.Medium
+                        font.pixelSize: 36
+                        font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -169,7 +170,7 @@ Rectangle {
                 MouseArea {
                     id: backArea
                     anchors.fill: parent
-                    anchors.margins: -8
+                    anchors.margins: -14
                     onClicked: overlay.closed()
                 }
             }
@@ -178,27 +179,28 @@ Rectangle {
                 visible: !overlay.reviewMode && (overlay.notices ? overlay.notices.length : 0) > 1
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 14
+                spacing: 18
 
                 Rectangle {
-                    width: 60
-                    height: 60
-                    radius: 30
+                    width: 76
+                    height: 76
+                    radius: 38
                     color: prevArea.pressed && overlay.hasPrev ? "#20302B" : "#151D1B"
-                    border.width: 1
-                    border.color: "#2C3D38"
+                    border.width: 1.5
+                    border.color: "#324640"
                     opacity: overlay.hasPrev ? 1.0 : 0.35
 
                     Text {
                         anchors.centerIn: parent
                         text: "‹"
                         color: "#BEECE0"
-                        font.pixelSize: 34
+                        font.pixelSize: 42
                     }
 
                     MouseArea {
                         id: prevArea
                         anchors.fill: parent
+                        anchors.margins: -8
                         enabled: overlay.hasPrev
                         onClicked: overlay.stepBy(-1)
                     }
@@ -208,30 +210,31 @@ Rectangle {
                     text: (overlay.resolvedIndex + 1) + " / " + (overlay.notices ? overlay.notices.length : 0)
                     color: "#9DB3AC"
                     font.family: theme.fontFamily
-                    font.pixelSize: 28
+                    font.pixelSize: 30
                     font.weight: Font.DemiBold
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
                 Rectangle {
-                    width: 60
-                    height: 60
-                    radius: 30
+                    width: 76
+                    height: 76
+                    radius: 38
                     color: nextArea.pressed && overlay.hasNext ? "#20302B" : "#151D1B"
-                    border.width: 1
-                    border.color: "#2C3D38"
+                    border.width: 1.5
+                    border.color: "#324640"
                     opacity: overlay.hasNext ? 1.0 : 0.35
 
                     Text {
                         anchors.centerIn: parent
                         text: "›"
                         color: "#BEECE0"
-                        font.pixelSize: 34
+                        font.pixelSize: 42
                     }
 
                     MouseArea {
                         id: nextArea
                         anchors.fill: parent
+                        anchors.margins: -8
                         enabled: overlay.hasNext
                         onClicked: overlay.stepBy(1)
                     }

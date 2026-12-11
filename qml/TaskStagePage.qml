@@ -183,27 +183,63 @@ Rectangle {
         anchors.leftMargin: 56
         anchors.rightMargin: 56
 
-        // Top header bar (back arrow + title + bottom hairline)
+        // Top header bar (large unified pill back button + title + hairline)
         Item {
             id: headerBar
             width: parent.width
-            height: 88
+            height: 98
 
             Row {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 18
+                spacing: 24
 
-                BackArrowButton {
+                Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    onClicked: nav.pop()
+                    height: 84
+                    width: taskBackRow.implicitWidth + 68
+                    radius: 42
+                    color: taskBackArea.pressed ? "#1E2B27" : "#151D1B"
+                    border.width: 1.5
+                    border.color: "#324640"
+
+                    Row {
+                        id: taskBackRow
+                        anchors.centerIn: parent
+                        spacing: 12
+
+                        Text {
+                            text: "‹"
+                            color: "#E4EFEA"
+                            font.pixelSize: 48
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: -2
+                        }
+
+                        Text {
+                            text: i18n.scheduleBackHome
+                            color: "#E4EFEA"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 36
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: taskBackArea
+                        anchors.fill: parent
+                        anchors.margins: -14
+                        onClicked: nav.pop()
+                    }
                 }
 
                 Text {
                     text: i18n.stageTitle
                     color: theme.colors.stagePaper
                     font.family: theme.fontFamily
-                    font.pixelSize: 38
+                    font.pixelSize: 42
                     font.weight: Font.DemiBold
                     anchors.verticalCenter: parent.verticalCenter
                 }

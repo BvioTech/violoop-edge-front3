@@ -2077,10 +2077,47 @@ Item {
             x: -16.0 * (1.0 - root.fullscreenControlsOpacity)
         }
 
-        BackArrowButton {
+        Rectangle {
             id: fullscreenBackButton
             enabled: root.mascotFullscreen
-            onClicked: root.exitMascotFullscreen()
+            height: 84
+            width: fullscreenBackRow.implicitWidth + 68
+            radius: 42
+            color: fullscreenBackArea.pressed ? "#CC1E2B27" : "#B8151D1B"
+            border.width: 1.5
+            border.color: "#445E57"
+
+            Row {
+                id: fullscreenBackRow
+                anchors.centerIn: parent
+                spacing: 12
+
+                Text {
+                    text: "‹"
+                    color: "#E4EFEA"
+                    font.pixelSize: 48
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: -2
+                }
+
+                Text {
+                    text: i18n.scheduleBackHome
+                    color: "#E4EFEA"
+                    font.family: theme.fontFamily
+                    font.pixelSize: 36
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            MouseArea {
+                id: fullscreenBackArea
+                anchors.fill: parent
+                anchors.margins: -14
+                enabled: root.mascotFullscreen
+                onClicked: root.exitMascotFullscreen()
+            }
         }
     }
 
@@ -2130,25 +2167,49 @@ Item {
             anchors.bottomMargin: 28
             spacing: 16
 
-            Row {
+            Item {
                 id: chatReaderBackRow
-                spacing: 16
+                width: parent.width
+                height: 92
 
-                BackArrowButton {
+                Rectangle {
+                    anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    onClicked: homeFeedStore.clearActiveChat()
-                }
+                    height: 84
+                    width: chatBackInnerRow.implicitWidth + 68
+                    radius: 42
+                    color: chatBackArea.pressed ? "#1E2B27" : "#151D1B"
+                    border.width: 1.5
+                    border.color: "#324640"
 
-                Text {
-                    text: i18n.backLabel
-                    color: "#C0D8CF"
-                    font.family: theme.fontFamily
-                    font.pixelSize: 24
-                    anchors.verticalCenter: parent.verticalCenter
+                    Row {
+                        id: chatBackInnerRow
+                        anchors.centerIn: parent
+                        spacing: 12
+
+                        Text {
+                            text: "‹"
+                            color: "#E4EFEA"
+                            font.pixelSize: 48
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: -2
+                        }
+
+                        Text {
+                            text: i18n.scheduleBackHome
+                            color: "#E4EFEA"
+                            font.family: theme.fontFamily
+                            font.pixelSize: 36
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
 
                     MouseArea {
+                        id: chatBackArea
                         anchors.fill: parent
-                        anchors.margins: -10
+                        anchors.margins: -14
                         onClicked: homeFeedStore.clearActiveChat()
                     }
                 }
