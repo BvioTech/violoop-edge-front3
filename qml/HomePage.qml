@@ -98,7 +98,10 @@ Item {
     readonly property var liveReply: homeFeedStore.hasReadyDraft ? homeFeedStore.topReadyDraft : null
     readonly property var primaryTask: (taskSessionStore.sessions && taskSessionStore.sessions.length > 0)
                                        ? taskSessionStore.sessions[0] : null
-    readonly property bool hasRunningPrimaryTask: root.primaryTask !== null && root.primaryTask.isBusy !== false
+    readonly property bool hasRunningPrimaryTask: root.primaryTask !== null
+        && (root.primaryTask.isBusy !== false || root.primaryTask.isWaiting === true)
+    readonly property bool isWaitingPrimaryTask: root.heroMode === "task"
+        && root.primaryTask !== null && root.primaryTask.isWaiting === true
 
     readonly property string heroMode: {
         if (root.liveOffer !== null && !root.offerIsDeviceProactive)
@@ -163,6 +166,8 @@ Item {
                 return theme.colors.stageReady
             if (st === "error")
                 return theme.colors.stageError
+            if (st === "waiting_reply" || st === "approval")
+                return theme.colors.stageAttention
             return theme.colors.stageWorking
         }
         if (root.heroMode === "invitation")
@@ -188,6 +193,10 @@ Item {
         }
         if (root.heroMode === "task") {
             const st = root.primaryTask.status || (root.primaryTask.isBusy ? "running" : "done")
+            if (st === "waiting_reply")
+                return i18n.stageStatusWaitingReply
+            if (st === "approval")
+                return i18n.stageStatusApproval
             if (st === "done")
                 return i18n.stageStatusDone
             if (st === "error")
@@ -204,6 +213,13 @@ Item {
         }
         if (root.heroMode === "offer" && root.liveOffer.recipient && root.liveOffer.recipient.length > 0)
             return "· " + i18n.proactiveSendTo(root.liveOffer.recipient)
+        if (root.heroMode === "task" && root.primaryTask) {
+            const st = root.primaryTask.status || ""
+            if (st === "waiting_reply")
+                return "· " + i18n.agentTaskReplyHint
+            if (st === "approval")
+                return "· " + i18n.agentTaskConfirmHint
+        }
         if (root.heroMode === "invitation") {
             if (!homeFeedStore.desktopConnectionKnown)
                 return "· " + i18n.proactiveStandbyChannelConnected
@@ -235,6 +251,14 @@ Item {
         }
         if (root.heroMode === "task") {
             const t = root.primaryTask
+            const st = t.status || ""
+            if (st === "waiting_reply" || st === "approval") {
+                if (t.pendingPrompt && t.pendingPrompt.length > 0)
+                    return t.pendingPrompt
+                return st === "waiting_reply"
+                    ? i18n.agentTaskWaitingReplyFallback
+                    : i18n.agentTaskWaitingApprovalFallback
+            }
             if (t.currentStepTitle && t.currentStepTitle.length > 0) {
                 if (t.totalSteps > 0) {
                     const idx = t.currentStepNumber > 0
@@ -247,6 +271,13 @@ Item {
             if (t.currentStepDetail && t.currentStepDetail.length > 0)
                 return t.currentStepDetail
             return t.isBusy ? i18n.agentTaskRunningFallback : i18n.agentTaskDoneSummary
+        }
+        if (root.heroMode === "task" && root.primaryTask) {
+            const st = root.primaryTask.status || ""
+            if (st === "waiting_reply")
+                return "· " + i18n.agentTaskReplyHint
+            if (st === "approval")
+                return "· " + i18n.agentTaskConfirmHint
         }
         if (root.heroMode === "invitation") {
             if (!homeFeedStore.desktopConnectionKnown)
@@ -277,7 +308,9 @@ Item {
         if (root.heroMode === "reply")
             return i18n.homeViewLedger
         if (root.heroMode === "task")
-            return root.primaryTask.isBusy ? i18n.proactiveViewTask : i18n.proactiveViewResult
+            return (root.primaryTask.isBusy || root.primaryTask.isWaiting)
+                ? i18n.proactiveViewTask
+                : i18n.proactiveViewResult
         return i18n.proactiveInviteCta
     }
 
@@ -905,17 +938,23 @@ Item {
                         height: Math.max(0, Math.min(316, proactiveBand.height - 32))
                         radius: 32
                         border.width: 1
-                        border.color: root.cardHighlighted ? "#488274" : "#263530"
+                        border.color: root.isWaitingPrimaryTask
+                                      ? "#8C6B3D"
+                                      : (root.cardHighlighted ? "#488274" : "#263530")
                         Behavior on border.color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
                         gradient: Gradient {
                             GradientStop {
                                 position: 0.0
-                                color: root.cardHighlighted ? "#1C2E29" : "#121917"
+                                color: root.isWaitingPrimaryTask
+                                       ? "#2A2116"
+                                       : (root.cardHighlighted ? "#1C2E29" : "#121917")
                                 Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
                             }
                             GradientStop {
                                 position: 1.0
-                                color: root.cardHighlighted ? "#111B18" : "#0C110F"
+                                color: root.isWaitingPrimaryTask
+                                       ? "#16120D"
+                                       : (root.cardHighlighted ? "#111B18" : "#0C110F")
                                 Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
                             }
                         }
@@ -929,7 +968,9 @@ Item {
                             anchors.top: parent.top
                             anchors.topMargin: 1
                             height: 1
-                            color: root.cardHighlighted ? "#3381D8D7" : "#16FFFFFF"
+                            color: root.isWaitingPrimaryTask
+                                   ? "#44E7BD7D"
+                                   : (root.cardHighlighted ? "#3381D8D7" : "#16FFFFFF")
                             Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
                         }
 
@@ -959,7 +1000,8 @@ Item {
                                     accentColor: root.heroAccent
                                     pulsing: homeFeedStore.offerActionPending
                                              || root.offerStatus === "pending"
-                                             || (root.heroMode === "task" && root.primaryTask && root.primaryTask.isBusy)
+                                             || (root.heroMode === "task" && root.primaryTask
+                                                 && (root.primaryTask.isBusy || root.primaryTask.isWaiting))
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
 
@@ -971,7 +1013,9 @@ Item {
                                                              - heroSignalGlyph.width - 14))
                                     text: root.heroHeaderLabel
                                     textFormat: Text.PlainText
-                                    color: root.cardHighlighted ? "#BFE4DC" : "#8DA19A"
+                                    color: root.isWaitingPrimaryTask
+                                           ? "#F2CF96"
+                                           : (root.cardHighlighted ? "#BFE4DC" : "#8DA19A")
                                     font.family: theme.fontFamily
                                     font.pixelSize: 30
                                     font.weight: Font.Medium

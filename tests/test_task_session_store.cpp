@@ -173,6 +173,48 @@ private slots:
         QCOMPARE(failed.value(QStringLiteral("progress")).toDouble(), 0.0);
         QCOMPARE(failed.value(QStringLiteral("steps")).toList().first().toMap().value(QStringLiteral("isFailed")).toBool(), true);
     }
+
+    void waitingReplyAndApprovalStatesProjectCleanly()
+    {
+        TaskSessionStore store(10000);
+        store.eventReceived(QStringLiteral("task_sessions.updated"), QStringLiteral(R"({
+            "sessions": [
+                {
+                    "sessionId": "s-reply",
+                    "title": "发送测试邮件",
+                    "state": "waiting_reply",
+                    "pendingConfirmation": {
+                        "id": "conf_1",
+                        "kind": "reply",
+                        "message": "你希望怎么登录邮箱？"
+                    }
+                },
+                {
+                    "sessionId": "s-approve",
+                    "title": "清理缓存",
+                    "state": "waiting_approval",
+                    "pendingConfirmation": {
+                        "id": "conf_2",
+                        "kind": "approval",
+                        "message": "确认删除临时目录？"
+                    }
+                }
+            ],
+            "recentlyCompleted": []
+        })"));
+
+        QCOMPARE(store.sessions().size(), 2);
+        const QVariantMap reply = store.sessions().at(0).toMap();
+        QCOMPARE(reply.value(QStringLiteral("status")).toString(), QStringLiteral("waiting_reply"));
+        QCOMPARE(reply.value(QStringLiteral("isWaiting")).toBool(), true);
+        QCOMPARE(reply.value(QStringLiteral("isBusy")).toBool(), false);
+        QCOMPARE(reply.value(QStringLiteral("pendingPrompt")).toString(), QStringLiteral("你希望怎么登录邮箱？"));
+
+        const QVariantMap approval = store.sessions().at(1).toMap();
+        QCOMPARE(approval.value(QStringLiteral("status")).toString(), QStringLiteral("approval"));
+        QCOMPARE(approval.value(QStringLiteral("isWaiting")).toBool(), true);
+        QCOMPARE(approval.value(QStringLiteral("pendingPrompt")).toString(), QStringLiteral("确认删除临时目录？"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestTaskSessionStore)

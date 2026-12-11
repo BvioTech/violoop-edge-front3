@@ -180,6 +180,11 @@ QtObject {
                   : ("Step " + idx + "/" + total + " · " + title)
     }
 
+    function agentTaskStepsCount(done, total) {
+        return zh ? ("已完成 " + done + " / " + total + " 步")
+                  : (done + " / " + total + " steps")
+    }
+
     // Task Stage page (VioLoop-Box-UI task-stage-view.js) ---------------------
     readonly property string stageTitle: zh ? "任务进度" : "Task progress"
     readonly property string stageFilterAll: zh ? "全部" : "All"
@@ -187,9 +192,18 @@ QtObject {
     readonly property string stageFilterAttention: zh ? "待处理" : "To review"
     readonly property string stageFilterFinished: zh ? "已完成" : "Done"
     readonly property string stageStatusRunning: zh ? "执行中" : "Running"
+    readonly property string stageStatusWaitingReply: zh ? "等待你回复" : "Waiting for reply"
     readonly property string stageStatusDone: zh ? "已完成" : "Completed"
     readonly property string stageStatusError: zh ? "失败" : "Failed"
-    readonly property string stageStatusApproval: zh ? "待确认" : "Needs approval"
+    readonly property string stageStatusApproval: zh ? "等待你确认" : "Needs approval"
+    readonly property string agentTaskReplyHint: zh ? "请在电脑端回复后继续" : "Reply on desktop to continue"
+    readonly property string agentTaskConfirmHint: zh ? "请确认后继续执行" : "Confirm to continue"
+    readonly property string agentTaskWaitingReplyFallback: zh ? "Vio 正在等你补充信息，回复后立即继续执行。" : "Vio is waiting for your reply to continue."
+    readonly property string agentTaskWaitingApprovalFallback: zh ? "当前操作需要你确认后才会继续执行。" : "Waiting for your confirmation before continuing."
+    readonly property string stageActivePromptLabel: zh ? "等待回复" : "Waiting for you"
+    readonly property string stageApprovalPromptLabel: zh ? "需要确认" : "Confirmation needed"
+    readonly property string stageStepProgressLabel: zh ? "执行步骤" : "Execution steps"
+    readonly property string stageWorkingDetail: zh ? "Agent 正在处理任务，完成后会自动更新结果。" : "Agent is working on this task."
     readonly property string stageExpand: zh ? "展开" : "Expand"
     readonly property string stageCollapse: zh ? "收起" : "Collapse"
     readonly property string stageEmpty: zh ? "暂无任务" : "No tasks here"

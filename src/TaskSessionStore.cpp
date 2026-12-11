@@ -198,6 +198,22 @@ QVariantMap TaskSessionStore::projectEntry(const QJsonObject &item, bool isBusy)
 
     const QString rawState = item.value(QLatin1String("state")).toString().trimmed().toLower();
     const QString planStatus = plan.value(QLatin1String("status")).toString().trimmed().toLower();
+    const QJsonObject pendingConf = item.value(QLatin1String("pendingConfirmation")).toObject();
+    const QString pendingKind = pendingConf.value(QLatin1String("kind")).toString().trimmed().toLower();
+    QString pendingPrompt = pendingConf.value(QLatin1String("message")).toString().trimmed();
+    if (pendingPrompt.isEmpty())
+        pendingPrompt = card.value(QLatin1String("pendingPrompt")).toString().trimmed();
+
+    const bool isWaitingReply = isBusy
+        && (rawState == QLatin1String("waiting_reply")
+            || (rawState != QLatin1String("busy") && pendingKind == QLatin1String("reply")));
+    const bool isWaitingApproval = isBusy && !isWaitingReply
+        && (rawState == QLatin1String("waiting_approval")
+            || rawState == QLatin1String("approval")
+            || (rawState != QLatin1String("busy") && !pendingConf.isEmpty()));
+    const bool isWaiting = isWaitingReply || isWaitingApproval;
+    const bool effectivelyBusy = isBusy && !isWaiting;
+
     const bool isError = rawState == QLatin1String("failed") || rawState == QLatin1String("error")
         || planStatus == QLatin1String("failed") || planStatus == QLatin1String("error")
         || (!isBusy && anyFailedStep);
@@ -235,12 +251,17 @@ QVariantMap TaskSessionStore::projectEntry(const QJsonObject &item, bool isBusy)
     }
 
     const QString uiStatus = isError ? QStringLiteral("error")
-        : (isBusy ? QStringLiteral("running") : QStringLiteral("done"));
+        : (isWaitingReply ? QStringLiteral("waiting_reply")
+           : (isWaitingApproval ? QStringLiteral("approval")
+              : (effectivelyBusy ? QStringLiteral("running") : QStringLiteral("done"))));
 
     QVariantMap map;
     map.insert(QStringLiteral("sessionId"), sessionId);
     map.insert(QStringLiteral("title"), title);
-    map.insert(QStringLiteral("state"), isBusy ? QStringLiteral("busy") : QStringLiteral("completed"));
+    map.insert(QStringLiteral("state"),
+               isWaitingReply ? QStringLiteral("waiting_reply")
+               : (isWaitingApproval ? QStringLiteral("waiting_approval")
+                  : (effectivelyBusy ? QStringLiteral("busy") : QStringLiteral("completed"))));
     map.insert(QStringLiteral("status"), uiStatus);
     map.insert(QStringLiteral("planId"), plan.value(QLatin1String("planId")).toString());
     map.insert(QStringLiteral("hasPlan"), !projectedSteps.isEmpty());
@@ -252,7 +273,9 @@ QVariantMap TaskSessionStore::projectEntry(const QJsonObject &item, bool isBusy)
     map.insert(QStringLiteral("currentStepNumber"), currentStepNumber);
     map.insert(QStringLiteral("currentStepTitle"), currentStepTitle);
     map.insert(QStringLiteral("currentStepDetail"), currentStepDetail);
-    map.insert(QStringLiteral("isBusy"), isBusy);
+    map.insert(QStringLiteral("pendingPrompt"), pendingPrompt);
+    map.insert(QStringLiteral("isWaiting"), isWaiting);
+    map.insert(QStringLiteral("isBusy"), effectivelyBusy);
     return map;
 }
 
