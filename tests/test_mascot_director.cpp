@@ -22,7 +22,8 @@ private:
             "once": ["welcome", "done", "touch.l", "touch.m1", "touch.m2", "touch.r", "touch.ul"],
             "idle": { "base": "rest", "interludes": ["play", "nap"] },
             "work": ["type", "read", "code"],
-            "conditions": { "offline": "offline", "error": "error", "waiting_user": "wait", "thinking": "code" },
+            "conditions": { "offline": "offline", "error": "error", "waiting_user": "wait", "thinking": "code",
+                            "listening": "listening", "speaking": "speaking" },
             "cues": { "welcome": ["welcome"], "done": ["done"], "touch_left": ["touch.l"],
                       "touch_middle": ["touch.m1", "touch.m2"], "touch_right": ["touch.r"],
                       "touch_upper_left": ["touch.ul"] }
@@ -32,6 +33,7 @@ private:
     static QStringList allClips()
     {
         return { "rest", "play", "nap", "type", "read", "code", "offline", "error", "wait",
+                 "listening", "speaking",
                  "welcome", "done", "touch.l", "touch.m1", "touch.m2", "touch.r", "touch.ul" };
     }
 
@@ -192,32 +194,26 @@ private slots:
     void conversationPhases()
     {
         Fixture f;
-        QSignalSpy lamp(&f.director, &MascotDirector::steadyLampChanged);
         f.attach();
         f.director.set(MascotDirector::Error);
         f.director.set(MascotDirector::Conversation, "preparing");
-        QVERIFY(f.director.steadyLamp());
         f.director.set(MascotDirector::Conversation, "listening");
-        QVERIFY(f.director.steadyLamp());
         f.director.set(MascotDirector::Conversation, "thinking");
-        QVERIFY(!f.director.steadyLamp());
         f.director.set(MascotDirector::Conversation, "working");
-        QVERIFY(!f.director.steadyLamp());
         f.director.set(MascotDirector::Conversation, "speaking");
-        QCOMPARE(f.played(), QStringList({ "rest", "error", "wait", "code", "type", "rest" }));
-        // Speaking loops resting cleanly without restarting or nodding.
+        QCOMPARE(f.played(), QStringList({ "rest", "error", "listening", "code", "type", "speaking" }));
+        // Speaking loops cleanly without restarting.
         QTest::qWait(clipMs * 2);
         QCOMPARE(f.played().size(), 6);
         // The next turn returns cleanly from listening to speaking.
         f.director.set(MascotDirector::Conversation, "listening");
         f.director.set(MascotDirector::Conversation, "speaking");
-        QCOMPARE(f.played().mid(6), QStringList({ "wait", "rest" }));
+        QCOMPARE(f.played().mid(6), QStringList({ "listening", "speaking" }));
         // Cut short by the end of the conversation.
         f.director.clear(MascotDirector::Conversation);
         QCOMPARE(f.played().last(), QString("error"));
         QTest::qWait(clipMs * 2);
         QCOMPARE(f.played().last(), QString("error"));
-        QCOMPARE(lamp.size(), 4);
     }
 
     void thinkingUsesTheGoalsWorkClip()
@@ -229,7 +225,7 @@ private slots:
         f.director.set(MascotDirector::Conversation, "listening");
         f.director.set(MascotDirector::Conversation, "thinking");
         f.director.clear(MascotDirector::Conversation);   // the same clip: carries on
-        QCOMPARE(f.played(), QStringList({ "rest", "type", "read", "wait", "read" }));
+        QCOMPARE(f.played(), QStringList({ "rest", "type", "read", "listening", "read" }));
     }
 
     void workingWithoutAGoalUsesTheNextGoalsClip()
@@ -276,19 +272,7 @@ private slots:
         f.director.cue(MascotDirector::TouchLeft);
         f.director.set(MascotDirector::Working, "goal-1");
         f.director.cue(MascotDirector::Done);
-        QCOMPARE(f.played(), QStringList({ "rest", "wait" }));
-    }
-
-    void steadyLampGoesWithTheStage()
-    {
-        Fixture f;
-        f.attach();
-        f.director.set(MascotDirector::Conversation, "listening");
-        QVERIFY(f.director.steadyLamp());
-        f.director.stageDetached();
-        QVERIFY(!f.director.steadyLamp());
-        f.attach();
-        QVERIFY(f.director.steadyLamp());
+        QCOMPARE(f.played(), QStringList({ "rest", "listening" }));
     }
 
     void localCallYieldsToLiveConversation()
@@ -296,30 +280,23 @@ private slots:
         Fixture f;
         f.attach();
         f.director.set(MascotDirector::LocalCall);
-        QCOMPARE(f.played().last(), QString("wait"));
-        QVERIFY(f.director.steadyLamp());
+        QCOMPARE(f.played().last(), QString("listening"));
 
         // Goal-completion celebrations still play over the local wall-phone
-        // toggle, release the steady cyan lamp while reacting, and restore it
-        // when returning to the listening pose afterwards.
+        // toggle and return to listening afterwards.
         QVERIFY(f.director.cue(MascotDirector::Done));
-        QVERIFY(!f.director.steadyLamp());
-        QTRY_COMPARE(f.played().last(), QString("wait"));
-        QVERIFY(f.director.steadyLamp());
+        QTRY_COMPARE(f.played().last(), QString("listening"));
 
-        // Backend alerts (e.g. approval prompt) outrank the local wall-phone
-        // toggle and restore the warm lamp signal.
+        // Backend alerts (e.g. approval prompt) outrank the local wall-phone toggle.
         f.director.set(MascotDirector::WaitingUser, "req-1");
         QCOMPARE(f.played().last(), QString("wait"));
-        QVERIFY(!f.director.steadyLamp());
         f.director.clear(MascotDirector::WaitingUser);
-        QVERIFY(f.director.steadyLamp());
+        QCOMPARE(f.played().last(), QString("listening"));
 
         // Live backend Conversation also outranks LocalCall and survives when
         // LocalCall is cleared.
         f.director.set(MascotDirector::Conversation, "thinking");
         QCOMPARE(f.played().last(), QString("code"));
-        QVERIFY(!f.director.steadyLamp());
         f.director.clear(MascotDirector::LocalCall);
         QCOMPARE(f.played().last(), QString("code"));
         f.director.clear(MascotDirector::Conversation);

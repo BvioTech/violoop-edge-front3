@@ -1931,7 +1931,12 @@ Item {
             MascotScene {
                 id: scene
                 anchors.fill: parent
-                steadyLamp: mascot.steadyLamp
+                // Designer's full-screen framing + floor glow when expanded
+                // (matching MascotScene.qml's defaults); closer framing without
+                // the floor in the 220 x 220 home slot so the model fills the
+                // corner cleanly with margin for moving clips. Transparent in
+                // both modes so the wall-phone base and coiled cord composite
+                // behind Vio's 3D silhouette in full-screen mode.
                 cameraDistance: root.fullscreenLayerActive ? 5.10 : 4.00
                 cameraHeight: root.fullscreenLayerActive ? 1.10 : 0.92
                 cameraPitch: root.fullscreenLayerActive ? -5.7 : -3
