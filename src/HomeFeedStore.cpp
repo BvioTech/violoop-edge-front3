@@ -145,6 +145,7 @@ void HomeFeedStore::loadChatHistory(const QString &sessionId)
     if (m_activeChatLoading && m_activeChatId == cleanId)
         return;
 
+    ++m_chatHistorySeq;
     m_activeChatId = cleanId;
     m_activeChatPath = chatHistoryPathFor(cleanId);
     m_activeChatMessages.clear();
@@ -164,6 +165,7 @@ void HomeFeedStore::clearActiveChat()
 {
     if (m_activeChatId.isEmpty() && m_activeChatMessages.isEmpty() && !m_activeChatLoading && m_activeChatError.isEmpty())
         return;
+    ++m_chatHistorySeq;
     m_activeChatId.clear();
     m_activeChatPath.clear();
     m_activeChatMessages.clear();
@@ -179,6 +181,7 @@ void HomeFeedStore::dispatchChatHistory()
         return;
     m_chatHistoryInFlight = true;
     m_chatHistoryInFlightPath = m_activeChatPath;
+    m_chatHistoryInFlightSeq = m_chatHistorySeq;
     m_chatHistoryQueued = false;
     emit getRequested(m_chatHistoryInFlightPath);
 }
@@ -308,14 +311,22 @@ void HomeFeedStore::responseReceived(const QString &path, int statusCode, const 
             return;
         m_chatHistoryInFlight = false;
         m_chatHistoryInFlightPath.clear();
-        if (m_chatHistoryQueued && !m_activeChatPath.isEmpty()) {
-            dispatchChatHistory();
+        const bool stale = m_activeChatId.isEmpty()
+            || path != m_activeChatPath
+            || m_chatHistoryInFlightSeq != m_chatHistorySeq;
+        const bool runQueued = m_chatHistoryQueued;
+        m_chatHistoryQueued = false;
+        if (stale) {
+            if (runQueued && !m_activeChatPath.isEmpty())
+                dispatchChatHistory();
             return;
         }
-        if (m_activeChatId.isEmpty() || path != m_activeChatPath)
-            return;
-        m_activeChatLoading = false;
         if (statusCode < 200 || statusCode >= 300) {
+            if (runQueued && !m_activeChatPath.isEmpty()) {
+                dispatchChatHistory();
+                return;
+            }
+            m_activeChatLoading = false;
             m_activeChatError = QStringLiteral("HTTP %1").arg(statusCode);
             emit activeChatChanged();
             return;
@@ -323,11 +334,19 @@ void HomeFeedStore::responseReceived(const QString &path, int statusCode, const 
         QJsonParseError err;
         const QJsonDocument doc = QJsonDocument::fromJson(body.toUtf8(), &err);
         if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+            if (runQueued && !m_activeChatPath.isEmpty()) {
+                dispatchChatHistory();
+                return;
+            }
+            m_activeChatLoading = false;
             m_activeChatError = QStringLiteral("Invalid JSON");
             emit activeChatChanged();
             return;
         }
+        m_activeChatLoading = false;
         applyChatHistoryObject(doc.object());
+        if (runQueued && !m_activeChatPath.isEmpty())
+            dispatchChatHistory();
     }
 }
 
@@ -378,11 +397,16 @@ void HomeFeedStore::requestFailed(const QString &path, const QString &errorStrin
             return;
         m_chatHistoryInFlight = false;
         m_chatHistoryInFlightPath.clear();
-        if (m_chatHistoryQueued && !m_activeChatPath.isEmpty()) {
+        const bool stale = m_activeChatId.isEmpty()
+            || path != m_activeChatPath
+            || m_chatHistoryInFlightSeq != m_chatHistorySeq;
+        const bool runQueued = m_chatHistoryQueued;
+        m_chatHistoryQueued = false;
+        if (runQueued && !m_activeChatPath.isEmpty()) {
             dispatchChatHistory();
             return;
         }
-        if (!m_activeChatId.isEmpty() && path == m_activeChatPath) {
+        if (!stale) {
             m_activeChatLoading = false;
             m_activeChatError = errorString.isEmpty() ? QStringLiteral("request_failed") : errorString;
             emit activeChatChanged();

@@ -135,6 +135,8 @@ private:
     QString m_activeChatError;
     bool m_chatHistoryInFlight = false;
     QString m_chatHistoryInFlightPath;
+    quint64 m_chatHistorySeq = 0;
+    quint64 m_chatHistoryInFlightSeq = 0;
     bool m_chatHistoryQueued = false;
 
     bool m_started = false;

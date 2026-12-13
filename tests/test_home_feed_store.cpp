@@ -176,6 +176,46 @@ private slots:
                  QStringLiteral("好的，已整理。"));
     }
 
+    void inFlightChatRefreshAppliesFirstReplyAndClearsLoading()
+    {
+        HomeFeedStore store(60000);
+        QSignalSpy getSpy(&store, &HomeFeedStore::getRequested);
+        const QString s3Path = HomeFeedStore::chatHistoryPathFor(QStringLiteral("s3"));
+
+        // Start initial fetch, then receive a same-session message:created before it returns.
+        store.loadChatHistory(QStringLiteral("s3"));
+        QCOMPARE(getSpy.count(), 1);
+        QVERIFY(store.activeChatLoading());
+        store.eventReceived(QStringLiteral("message:created"), QStringLiteral("{\"sessionId\":\"s3\"}"));
+        QCOMPARE(getSpy.count(), 1);
+
+        // First valid response must render immediately, clear loading, and queue exactly one refresh.
+        store.responseReceived(s3Path, 200, QString::fromUtf8(
+            "{\"data\":[{\"role\":\"user\",\"content\":\"帮我发邮件\"}]}"));
+        QVERIFY(!store.activeChatLoading());
+        QCOMPARE(store.activeChatError(), QString());
+        QCOMPARE(store.activeChatMessages().size(), 1);
+        QCOMPARE(store.activeChatMessages().at(0).toMap().value(QStringLiteral("content")).toString(),
+                 QStringLiteral("帮我发邮件"));
+        QCOMPARE(getSpy.count(), 2);
+
+        // Follow-up refresh updates the message list without re-entering loading.
+        store.responseReceived(s3Path, 200, QString::fromUtf8(
+            "{\"data\":[{\"role\":\"user\",\"content\":\"帮我发邮件\"},{\"role\":\"assistant\",\"content\":\"已发送。\"}]}"));
+        QVERIFY(!store.activeChatLoading());
+        QCOMPARE(store.activeChatMessages().size(), 2);
+        QCOMPARE(store.activeChatMessages().at(1).toMap().value(QStringLiteral("content")).toString(),
+                 QStringLiteral("已发送。"));
+        QCOMPARE(getSpy.count(), 2);
+
+        // If a queued refresh fails after initial load, loading stays false and error is reported cleanly.
+        store.eventReceived(QStringLiteral("message:created"), QStringLiteral("{\"sessionId\":\"s3\"}"));
+        QCOMPARE(getSpy.count(), 3);
+        store.requestFailed(s3Path, QStringLiteral("timeout"));
+        QVERIFY(!store.activeChatLoading());
+        QCOMPARE(store.activeChatError(), QStringLiteral("timeout"));
+    }
+
     void accountSwitchClearsOldFeedAndDropsStalePoll()
     {
         HomeFeedStore store(60000);
