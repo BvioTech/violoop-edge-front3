@@ -3,3 +3,19 @@ build-*/
 output/
 demos/*/build/
 demos/qt3d-spike/assets/
+
+# AI/agent 工作区（本地状态与临时产物，不入库）
+.dsh/
+.agent/
+.agents/
+.claude/
+.codex/
+.cursor/
+.continue/
+.gemini/
+.opencode/
+.specstory/
+.windsurf/
+.aider.chat.history.md
+.aider.input.history
+.aider.tags.cache.v*/
