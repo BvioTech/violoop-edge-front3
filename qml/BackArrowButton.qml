@@ -11,13 +11,13 @@ Item {
     id: root
 
     property color tint: theme.colors.accent
-    property int iconSize: 52
-    property real strokeWidth: 3.0
+    property int iconSize: 68
+    property real strokeWidth: 4.2
 
     signal clicked()
 
-    implicitWidth: 96
-    implicitHeight: 96
+    implicitWidth: 116
+    implicitHeight: 116
     opacity: touchArea.pressed ? 0.55 : 1.0
 
     onTintChanged: canvas.requestPaint()

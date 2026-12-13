@@ -39,10 +39,21 @@ VoiceCallStore::VoiceCallStore(int guardPollMs, int errorDisplayMs, QObject *par
     m_errorTimer.setInterval(errorDisplayMs);
     connect(&m_errorTimer, &QTimer::timeout, this, [this]() {
         if (!m_errorText.isEmpty()) {
-            m_errorText.clear();
+            clearTransientError();
             emit stateChanged();
         }
     });
+}
+
+void VoiceCallStore::setChinese(bool zh)
+{
+    if (m_isZh == zh)
+        return;
+    m_isZh = zh;
+    if (m_hasLastError && !m_errorText.isEmpty()) {
+        m_errorText = formatError(m_lastErrorStatus, m_lastErrorReason, m_lastErrorIsStop);
+        emit stateChanged();
+    }
 }
 
 void VoiceCallStore::issueStop(const QString &runId)
@@ -91,7 +102,7 @@ void VoiceCallStore::startCall()
     m_runId.clear();
     m_stalled = false;
     m_stalledFromLink = false;
-    m_errorText.clear();
+    clearTransientError();
     m_errorTimer.stop();
     qInfo() << "VoiceCallStore: startCall requested";
     emit stateChanged();
@@ -110,7 +121,7 @@ void VoiceCallStore::stopCall()
     ++m_generation;
     m_reconcilePending = false;
     clearSession();
-    m_errorText.clear();
+    clearTransientError();
     m_errorTimer.stop();
     qInfo() << "VoiceCallStore: stopCall requested, runId=" << stoppedRunId;
     emit stateChanged();
@@ -171,7 +182,7 @@ void VoiceCallStore::eventReceived(const QString &type, const QString &data)
             m_reconcilePending = false;
             clearSession();
             if (!reason.isEmpty() && reason != QLatin1String("stopped"))
-                setTransientError(formatError(0, reason));
+                setTransientError(0, reason);
             qInfo() << "VoiceCallStore: session ended remotely, reason=" << reason;
             emit stateChanged();
             return;
@@ -198,7 +209,7 @@ void VoiceCallStore::eventReceived(const QString &type, const QString &data)
             m_stalledFromLink = false;
             ++m_linkRevision;
         }
-        m_errorText.clear();
+        clearTransientError();
         m_errorTimer.stop();
         if (m_phase != QLatin1String("listening"))
             setInputLevel(0.0);
@@ -300,7 +311,7 @@ void VoiceCallStore::responseReceived(const QString &path, int statusCode, const
                 return;
             }
             clearSession();
-            setTransientError(formatError(statusCode, reason));
+            setTransientError(statusCode, reason);
             emit stateChanged();
             return;
         }
@@ -312,7 +323,7 @@ void VoiceCallStore::responseReceived(const QString &path, int statusCode, const
             m_endedDuringStart.clear();
             clearSession();
             if (!endReason.isEmpty() && endReason != QLatin1String("stopped"))
-                setTransientError(formatError(0, endReason));
+                setTransientError(0, endReason);
             emit stateChanged();
             return;
         }
@@ -407,7 +418,7 @@ void VoiceCallStore::responseReceived(const QString &path, int statusCode, const
         } else if (active()) {
             clearSession();
             if (!error.isEmpty() && error != QLatin1String("stopped"))
-                setTransientError(formatError(0, error));
+                setTransientError(0, error);
             emit stateChanged();
         } else if (!m_reconcilePending) {
             m_guardTimer.stop();
@@ -427,7 +438,7 @@ void VoiceCallStore::requestFailed(const QString &path, const QString &errorStri
         if (!cancelled) {
             qWarning() << "VoiceCallStore: start transport failed:" << errorString;
             clearSession();
-            setTransientError(formatError(0, errorString));
+            setTransientError(0, errorString);
             emit stateChanged();
         }
         // Ownership of any backend session is unknown after a lost /start reply:
@@ -463,7 +474,7 @@ void VoiceCallStore::handleStopFailure(const PendingStop &pending, const QString
 
     m_reconcilePending = true;
     qWarning() << "VoiceCallStore: stop failed:" << reason;
-    setTransientError(QStringLiteral("挂断失败，请重试"));
+    setTransientError(0, QString(), true);
     emit stateChanged();
     ensureGuardRunning();
     requestSnapshot();
@@ -514,26 +525,46 @@ void VoiceCallStore::setPlaybackLevel(qreal level)
     emit playbackLevelChanged();
 }
 
-void VoiceCallStore::setTransientError(const QString &message)
+void VoiceCallStore::setTransientError(int statusCode, const QString &reason, bool isStopError)
 {
-    m_errorText = message;
-    if (!message.isEmpty())
+    m_hasLastError = true;
+    m_lastErrorIsStop = isStopError;
+    m_lastErrorStatus = statusCode;
+    m_lastErrorReason = reason;
+    m_errorText = formatError(statusCode, reason, isStopError);
+    if (!m_errorText.isEmpty())
         m_errorTimer.start();
 }
 
-QString VoiceCallStore::formatError(int statusCode, const QString &reason)
+void VoiceCallStore::clearTransientError()
 {
+    m_errorText.clear();
+    m_hasLastError = false;
+    m_lastErrorIsStop = false;
+    m_lastErrorStatus = 0;
+    m_lastErrorReason.clear();
+}
+
+QString VoiceCallStore::loc(const char *zh, const char *en) const
+{
+    return m_isZh ? QString::fromUtf8(zh) : QString::fromUtf8(en);
+}
+
+QString VoiceCallStore::formatError(int statusCode, const QString &reason, bool isStopError) const
+{
+    if (isStopError)
+        return loc("挂断失败，请重试", "Failed to hang up, please try again");
     if (statusCode == 401)
-        return QStringLiteral("设备未登录，无法开启语音通话");
+        return loc("设备未登录，无法开启语音通话", "Device not signed in; cannot start voice call");
     if (statusCode == 409)
-        return QStringLiteral("音频设备正忙，请稍后再试");
+        return loc("音频设备正忙，请稍后再试", "Audio device is busy, please try again later");
     if (reason == QLatin1String("no-gateway-grant"))
-        return QStringLiteral("未获取到语音网关凭据");
+        return loc("未获取到语音网关凭据", "Voice gateway credentials unavailable");
     if (reason == QLatin1String("no-realtime-model"))
-        return QStringLiteral("未配置可用的实时语音模型");
+        return loc("未配置可用的实时语音模型", "No realtime voice model configured");
     if (statusCode == 503)
-        return QStringLiteral("实时语音服务暂不可用");
+        return loc("实时语音服务暂不可用", "Realtime voice service temporarily unavailable");
     if (!reason.isEmpty())
-        return QStringLiteral("语音通话已断开：") + reason;
-    return QStringLiteral("语音连接失败，请重试");
+        return loc("语音通话已断开：", "Voice call disconnected: ") + reason;
+    return loc("语音连接失败，请重试", "Voice connection failed, please try again");
 }

@@ -1,45 +1,33 @@
 import QtQuick
 
-// The shared kiosk header: live status glyphs on the left, device pill on
-// the right, over the page background. Port of edge-front2's
-// `AppStatusHeader`/`_StatusIcons` (lib/shared/widgets/app_scaffold.dart):
-// same 112 px band, same 40/24/40/20 padding, same 44 px gap, same colour
-// rules. The state comes from StatusStore, which AppShell starts once for
-// the process.
-//
-// Differences from upstream that are deliberate for now:
-//  - no `compact` variant (upstream's workbench-only two-icon header);
-//  - no centred `headerCenter` slot (voice page's "Private Vision Active…"
-//    pill does not exist in this app yet).
+// Shared kiosk header.
+// - On HomePage and consumer sub-pages (`showClock: true`), renders an
+//   ultra-slim ambient status bar (compact WiFi + Cloud + device pill on the
+//   top right, no bottom hairline) matching HomePage's AMOLED surface.
+// - On Dev/Test/Debug pages (`showClock: false`), keeps the full hardware
+//   status cluster on the left and the device pill on the right.
 Item {
     id: root
 
-    // Upstream's kDeviceNameFallback. StatusStore.deviceName is empty until
-    // /status/client lands, and stays empty when the backend omits a name.
     readonly property string fallbackDeviceName: "Violoop ai"
     property string deviceName: statusStore.deviceName.length > 0
                                 ? statusStore.deviceName : fallbackDeviceName
     property bool devEntryEnabled: false
+    property bool showClock: false
 
     signal devMenuRequested()
 
-    implicitHeight: theme.spacing.headerHeight
+    implicitHeight: showClock ? 76 : theme.spacing.headerHeight
 
-    // WiFi: neutral until known, red when the association is down, amber
-    // when connected but weak (< 35), accent otherwise. Flutter's
-    // signal_wifi_N_bar tiers map to `wifiBars`.
     readonly property color wifiColor: !statusStore.wifiKnown
                                        ? theme.colors.neutral
                                        : !statusStore.wifiConnected
                                          ? theme.colors.err
                                          : statusStore.wifiSignal < 35
                                            ? theme.colors.warningText
-                                           : theme.colors.accent
+                                           : (root.showClock ? "#A5AEAE" : theme.colors.accent)
     readonly property int wifiBars: wifiLevel(statusStore.wifiSignal)
 
-    // Cloud: unreachable is red; reachable grades by round-trip latency
-    // (>= 1000 ms orange, >= 300 ms amber, else accent), same thresholds as
-    // upstream.
     readonly property color cloudColor: !statusStore.connectivityKnown
                                         ? theme.colors.neutral
                                         : !statusStore.connectivityOk
@@ -48,16 +36,13 @@ Item {
                                             ? theme.colors.warningStrong
                                             : statusStore.connectivityLatencyMs >= 300
                                               ? theme.colors.warningText
-                                              : theme.colors.accent
+                                              : (root.showClock ? "#A5AEAE" : theme.colors.accent)
     readonly property string cloudMark: !statusStore.connectivityKnown
                                         ? "" : statusStore.connectivityOk ? "check" : "off"
 
     readonly property color hdmiColor: triState(statusStore.hdmiKnown,
                                                 statusStore.hdmiConnected)
 
-    // Everything past the primary input. VLA10 reports none; VLA11 adds the
-    // USB-C DP input. Filtering on `primary` (rather than dropping inputs[0])
-    // matches the backend contract.
     readonly property var secondaryInputs: {
         if (!statusStore.hdmiKnown)
             return []
@@ -75,22 +60,21 @@ Item {
     readonly property color serialColor: triState(statusStore.hardwareKnown,
                                                   statusStore.pairingSerialOpen)
 
-    // The 68 px band left after the header's 24 top / 20 bottom padding.
-    // Centring the icons and the pill in this band (rather than in the full
-    // 112 px) is what makes the 2 px difference from upstream disappear.
     Item {
         id: contentArea
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.leftMargin: theme.spacing.headerHorizontal
-        anchors.rightMargin: theme.spacing.headerHorizontal
-        anchors.topMargin: theme.spacing.headerTop
-        anchors.bottomMargin: theme.spacing.headerBottom
+        anchors.leftMargin: root.showClock ? 56 : theme.spacing.headerHorizontal
+        anchors.rightMargin: root.showClock ? 56 : theme.spacing.headerHorizontal
+        anchors.topMargin: root.showClock ? 12 : theme.spacing.headerTop
+        anchors.bottomMargin: root.showClock ? 8 : theme.spacing.headerBottom
 
+        // Sub-page mode: full hardware status glyph cluster on the left
         Row {
             id: statusCluster
+            visible: !root.showClock
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             spacing: theme.spacing.statusIconGap
@@ -139,23 +123,88 @@ Item {
             }
         }
 
-        HiddenTapTarget {
+        // Right side: on HomePage show compact wifi + cloud/link + sleek device pill
+        Row {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            width: devicePill.implicitWidth
-            height: devicePill.implicitHeight
-            enabled: root.devEntryEnabled
-            onTriggered: root.devMenuRequested()
+            spacing: root.showClock ? 20 : 0
 
-            DevicePill {
-                id: devicePill
-                anchors.fill: parent
-                name: root.deviceName
+            Row {
+                visible: root.showClock
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 16
+
+                StatusGlyph {
+                    kind: "wifi"
+                    glyphSize: 30
+                    level: root.wifiBars
+                    connected: statusStore.wifiConnected
+                    tint: root.wifiColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                StatusGlyph {
+                    kind: "cloud"
+                    glyphSize: 30
+                    mark: root.cloudMark
+                    tint: root.cloudColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            HiddenTapTarget {
+                anchors.verticalCenter: parent.verticalCenter
+                width: root.showClock ? homeDeviceRow.implicitWidth + 16 : devicePill.implicitWidth
+                height: root.showClock ? 52 : devicePill.implicitHeight
+                enabled: root.devEntryEnabled
+                onTriggered: root.devMenuRequested()
+
+                // Compact translucent device selector matching VioLoop-Box-UI screenshot
+                Row {
+                    id: homeDeviceRow
+                    visible: root.showClock
+                    anchors.centerIn: parent
+                    spacing: 10
+
+                    Rectangle {
+                        width: 11
+                        height: 11
+                        radius: 5.5
+                        color: statusStore.pairingSerialOpen ? "#9FE3DB" : theme.colors.neutral
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        width: Math.min(implicitWidth, 420)
+                        text: root.deviceName
+                        textFormat: Text.PlainText
+                        color: "#D5D8D7"
+                        font.family: theme.fontFamily
+                        font.pixelSize: 26
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: "⌄"
+                        color: "#A5AEAE"
+                        font.pixelSize: 22
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                DevicePill {
+                    id: devicePill
+                    visible: !root.showClock
+                    anchors.fill: parent
+                    name: root.deviceName
+                }
             }
         }
     }
 
-    // 0–100 nmcli quality to the four Material bar tiers.
     function wifiLevel(signal) {
         if (signal >= 75)
             return 4
@@ -168,7 +217,6 @@ Item {
         return 0
     }
 
-    // Neutral while the feed is unknown, accent up, red down.
     function triState(known, up) {
         if (!known)
             return theme.colors.neutral

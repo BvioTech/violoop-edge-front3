@@ -8,10 +8,8 @@
 #include <QJsonObject>
 
 namespace {
-const QString kAgendaPath = QStringLiteral("/agenda/list");
-const QString kSuggestionPath = QStringLiteral("/suggestion/list");
 const QString kDisplayPath = QStringLiteral("/settings/display");
-constexpr int kPollIntervalMs = 5000;
+constexpr int kPollIntervalMs = 15000;
 }
 
 HomeStore::HomeStore(RestClient *rest, QObject *parent)
@@ -20,12 +18,12 @@ HomeStore::HomeStore(RestClient *rest, QObject *parent)
 {
     connect(m_rest, &RestClient::requestSucceeded, this,
             [this](const QString &path, int statusCode, const QString &body, qint64, const QVariantMap &) {
-                if (path == kAgendaPath || path == kSuggestionPath || path == kDisplayPath)
+                if (path == kDisplayPath)
                     onSucceeded(path, statusCode, body);
             });
     connect(m_rest, &RestClient::requestFailed, this,
             [this](const QString &path, const QString &errorString) {
-                if (path == kAgendaPath || path == kSuggestionPath || path == kDisplayPath)
+                if (path == kDisplayPath)
                     onFailed(path, errorString);
             });
 
@@ -44,8 +42,6 @@ void HomeStore::start()
 
 void HomeStore::refreshAll()
 {
-    m_rest->get(kAgendaPath);
-    m_rest->get(kSuggestionPath);
     m_rest->get(kDisplayPath);
 }
 
@@ -72,50 +68,6 @@ void HomeStore::onSucceeded(const QString &path, int statusCode, const QString &
             emit displaySeededChanged();
         }
         return;
-    }
-
-    // Both feeds share the `{data: [...]}` envelope and the agenda row
-    // shape. A body without the envelope is a failure, not an empty list -
-    // otherwise a proxy/error page would silently blank the home.
-    const QJsonValue data = obj.value(QLatin1String("data"));
-    if (!data.isArray()) {
-        onFailed(path, QStringLiteral("expected {data: [...]}"));
-        return;
-    }
-
-    QVariantList rows;
-    const QJsonArray list = data.toArray();
-    rows.reserve(list.size());
-    for (const QJsonValue &value : list) {
-        if (!value.isObject())
-            continue;
-        const QJsonObject item = value.toObject();
-        const QString cron = item.value(QLatin1String("cron")).toString();
-        const qint64 runAtMs = parseTimeMs(item.value(QLatin1String("runAt")).toString());
-        const qint64 nextRunMs = parseTimeMs(item.value(QLatin1String("nextRun")).toString());
-
-        QVariantMap row;
-        row[QStringLiteral("id")] = item.value(QLatin1String("id")).toVariant().toString();
-        row[QStringLiteral("name")] = item.value(QLatin1String("name")).toString();
-        row[QStringLiteral("scheduleType")] =
-            item.value(QLatin1String("scheduleType")).toString(
-                cron.trimmed().isEmpty() ? QStringLiteral("once") : QStringLiteral("cron"));
-        row[QStringLiteral("enabled")] = item.value(QLatin1String("enabled")).toBool(true);
-        row[QStringLiteral("fireTimeMs")] = runAtMs > 0 ? runAtMs : nextRunMs;
-        row[QStringLiteral("lastRunMs")] = parseTimeMs(item.value(QLatin1String("lastRun")).toString());
-        rows.append(row);
-    }
-
-    if (path == kAgendaPath) {
-        if (rows != m_tasks) {
-            m_tasks = rows;
-            emit tasksChanged();
-        }
-    } else if (path == kSuggestionPath) {
-        if (rows != m_suggestions) {
-            m_suggestions = rows;
-            emit suggestionsChanged();
-        }
     }
 }
 

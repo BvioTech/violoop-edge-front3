@@ -55,6 +55,8 @@ Comment:
  data. Not covered by the program's GPL license.
 
 Files: assets/call/wall-visortech-base.png
+ assets/call/wall-phone-shortcut.png
+ assets/call/wall-phone-shortcut-active.png
  assets/call/wall-phone-receiver.glb
 Copyright: 2026 BvioTech
 License: LicenseRef-BvioTech-Proprietary
