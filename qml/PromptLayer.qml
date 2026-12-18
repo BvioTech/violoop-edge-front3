@@ -59,7 +59,7 @@ Item {
     onAnyActiveChanged: scrim.opacity = anyActive ? 1 : 0
 
     PromptDrawer {
-        prompt: promptStore.ambient
+        prompt: layer.ambient.authorizationPreview ? ({}) : layer.ambient
     }
 
     PromptDrawer {
@@ -67,8 +67,10 @@ Item {
         z: 1
     }
 
-    PromptDrawer {
-        prompt: promptStore.authorization
+    // Physical prompts take precedence over the developer preview.
+    AuthorizationDrawer {
+        prompt: layer.authorizationActive ? layer.authorization
+                : (!layer.keygenActive && layer.ambient.authorizationPreview ? layer.ambient : ({}))
         z: 2
     }
 }

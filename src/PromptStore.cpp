@@ -300,6 +300,8 @@ void PromptStore::applyAuthorization(const QJsonObject &event)
         QVariantMap prompt = basePrompt(
             notifId.isEmpty() ? context : notifId, QStringLiteral("alert"));
         prompt.insert(QStringLiteral("title"), loc("需要授权", "Authorization required"));
+        prompt.insert(QStringLiteral("sessionId"), data.value(QLatin1String("sessionId")).toString());
+        prompt.insert(QStringLiteral("confirmationId"), data.value(QLatin1String("confirmationId")).toString());
         const QString description = data.value(QLatin1String("description")).toString();
         prompt.insert(QStringLiteral("summary"),
                       description.isEmpty() ? loc("有一项操作待你在设备上授权", "An action is waiting for your authorization") : description);
@@ -422,6 +424,8 @@ void PromptStore::snapshotReceived(const QString &path, int statusCode, const QS
     QVariantMap prompt = basePrompt(
         confirmationId.isEmpty() ? context : confirmationId, QStringLiteral("alert"));
     prompt.insert(QStringLiteral("title"), loc("需要授权", "Authorization required"));
+    prompt.insert(QStringLiteral("sessionId"), meta.value(QLatin1String("sessionId")).toString());
+    prompt.insert(QStringLiteral("confirmationId"), confirmationId);
     const QString description = entry.value(QLatin1String("description")).toString();
     prompt.insert(QStringLiteral("summary"),
                   description.isEmpty() ? loc("有一项操作待你在设备上授权", "An action is waiting for your authorization") : description);
@@ -465,13 +469,18 @@ void PromptStore::showPreview(const QString &variant)
         }
         prompt.insert(QStringLiteral("actions"), actions);
     } else if (variant == QLatin1String("authorize")) {
-        // What the armed-target prompt looks like with a real description.
-        // Declining here only closes the preview (`activate` checks the real
-        // authorization slot first).
+        // Never arm the button or send a rejection for a preview.
+        prompt.insert(QStringLiteral("authorizationPreview"), true);
         prompt.insert(QStringLiteral("tone"), QStringLiteral("alert"));
         prompt.insert(QStringLiteral("title"), loc("需要授权", "Authorization required"));
         prompt.insert(QStringLiteral("summary"),
-                      loc("批准把周报发送给 12 位收件人", "Approve sending the weekly report to 12 recipients"));
+                      loc("新建文件（不会覆盖已有文件）\n/demo/cleanup.js\n\n"
+                          "这一步只保存文件，不会运行其中的代码。\n\n"
+                          "如果之后运行这段代码，可能会删除文件，且可能无法恢复。请在运行前核对删除路径。",
+                          "Create a new file\n/demo/cleanup.js\n\n"
+                          "This step saves the file without running it.\n\n"
+                          "If the code runs later, it could delete files that may be hard to recover. "
+                          "Check the paths before running."));
         prompt.insert(QStringLiteral("summaryIcon"), QStringLiteral("shield"));
         prompt.insert(QStringLiteral("actions"),
                       QVariantList{action(QStringLiteral("decline"), loc("拒绝", "DECLINE"), false)});
