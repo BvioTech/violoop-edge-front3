@@ -8,6 +8,12 @@ QtObject {
 
     readonly property bool zh: localeStore.isZh
 
+    readonly property string authorizationPress: zh ? "确认无误后，按设备实体键批准" : "Press the physical button on the device to approve."
+    readonly property string authorizationScroll: zh ? "上滑查看更多" : "Swipe up for more"
+    readonly property string authorizationTask: zh ? "相关任务" : "Task"
+    readonly property string authorizationPreview: zh ? "仅供预览，不会执行操作" : "Preview only. No action will run."
+    readonly property string authorizationClose: zh ? "关闭预览" : "Close preview"
+
     // Home & Mascot -----------------------------------------------------------
     readonly property string loadingModel: zh ? "模型加载中…" : "Loading model…"
     readonly property string modelLoadFailed: zh ? "模型加载失败" : "Failed to load model"

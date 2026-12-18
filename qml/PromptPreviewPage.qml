@@ -59,7 +59,7 @@ DevPage {
             NavCard {
                 width: parent.width
                 title: "授权提示"
-                description: "authorization · 设备按钮武装时，只有「拒绝」可以点"
+                description: "authorization · 查看文件操作和风险说明，不触发实际授权"
                 onClicked: promptStore.showPreview("authorize")
             }
             NavCard {
