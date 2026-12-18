@@ -76,6 +76,7 @@ qt_add_qml_module(violoop_edge_kiosk_qt
         qml/DevMenuPage.qml
         qml/DevDesignPage.qml
         qml/PromptLayer.qml
+        qml/AuthorizationDrawer.qml
         qml/PromptDrawer.qml
         qml/PromptPreviewPage.qml
         qml/PromptAttachments.qml

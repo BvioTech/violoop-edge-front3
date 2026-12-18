@@ -12,6 +12,8 @@ Item {
     property bool primary: true
     property color accent: theme.colors.accent
 
+    readonly property bool pressed: pointer.pressed
+
     signal clicked()
 
     implicitWidth: 574
@@ -64,6 +66,7 @@ Item {
     }
 
     MouseArea {
+        id: pointer
         anchors.fill: parent
         onClicked: root.clicked()
     }

@@ -164,6 +164,26 @@ private slots:
         QVERIFY(store.authorization().isEmpty());
     }
 
+    void authorizationKeepsFullDescriptionAndExactIdentity()
+    {
+        PromptStore store;
+        const QString description = QStringLiteral("创建文件\n/demo/cleanup.js\n\n")
+            + QString(500, QLatin1Char('x')) + QStringLiteral("\n运行前请核对删除路径。");
+        const QJsonObject open = notification(
+            QStringLiteral("authorization"), QStringLiteral("open"), QStringLiteral("notice"),
+            {{QStringLiteral("description"), description},
+             {QStringLiteral("sessionId"), QStringLiteral("session")},
+             {QStringLiteral("confirmationId"), QStringLiteral("conf")},
+             {QStringLiteral("context"), QStringLiteral("ctx")}});
+        store.eventReceived(QStringLiteral("notification"), frame(open));
+        store.setChinese(false);
+        const auto prompt = store.authorization();
+        QCOMPARE(prompt.value(QStringLiteral("summary")).toString(), description);
+        QCOMPARE(prompt.value(QStringLiteral("sessionId")).toString(), QStringLiteral("session"));
+        QCOMPARE(prompt.value(QStringLiteral("confirmationId")).toString(), QStringLiteral("conf"));
+        QCOMPARE(prompt.value(QStringLiteral("id")).toString(), QStringLiteral("notice"));
+    }
+
     void authorizationSnapshotReseedsAfterReconnect()
     {
         PromptStore store;
@@ -174,12 +194,15 @@ private slots:
 
         const QString body = QStringLiteral(
             "{\"active\":{\"context\":\"ctx-9\",\"description\":\"读取日历\","
-            "\"meta\":{\"confirmationId\":\"conf-9\"}},\"queue_length\":0}");
+            "\"meta\":{\"sessionId\":\"s-9\",\"confirmationId\":\"conf-9\"}},\"queue_length\":0}");
         store.snapshotReceived(PromptStore::authorizationPath(), 200, body);
         QCOMPARE(store.authorization().value(QStringLiteral("id")).toString(),
                  QStringLiteral("conf-9"));
         QCOMPARE(store.authorization().value(QStringLiteral("summary")).toString(),
                  QStringLiteral("读取日历"));
+
+        QCOMPARE(store.authorization().value(QStringLiteral("sessionId")).toString(), QStringLiteral("s-9"));
+        QCOMPARE(store.authorization().value(QStringLiteral("confirmationId")).toString(), QStringLiteral("conf-9"));
 
         // Reconnect drops the stale slot; an empty snapshot leaves it empty.
         store.eventsConnected();

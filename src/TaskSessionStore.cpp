@@ -295,6 +295,7 @@ QVariantMap TaskSessionStore::projectEntry(const QJsonObject &item, bool isBusy)
     map.insert(QStringLiteral("currentStepNumber"), currentStepNumber);
     map.insert(QStringLiteral("currentStepTitle"), currentStepTitle);
     map.insert(QStringLiteral("currentStepDetail"), currentStepDetail);
+    map.insert(QStringLiteral("pendingConfirmationId"), pendingConf.value(QLatin1String("id")).toString());
     map.insert(QStringLiteral("pendingPrompt"), pendingPrompt);
     map.insert(QStringLiteral("updatedAtMs"), QVariant::fromValue<qint64>(updatedAtMs));
     map.insert(QStringLiteral("isWaiting"), isWaiting);
