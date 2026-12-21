@@ -213,6 +213,7 @@ private slots:
         const QVariantMap approval = store.sessions().at(1).toMap();
         QCOMPARE(approval.value(QStringLiteral("status")).toString(), QStringLiteral("approval"));
         QCOMPARE(approval.value(QStringLiteral("isWaiting")).toBool(), true);
+        QCOMPARE(approval.value(QStringLiteral("pendingConfirmationId")).toString(), QStringLiteral("conf_2"));
         QCOMPARE(approval.value(QStringLiteral("pendingPrompt")).toString(), QStringLiteral("确认删除临时目录？"));
 
         // Account switch clears cached tasks, discards stale in-flight reply,
