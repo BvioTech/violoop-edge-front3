@@ -11,6 +11,8 @@ on:
     # which this workflow does not build.
     paths-ignore:
       - "demos/**"
+  workflow_dispatch: {}
+
 
 jobs:
   build-and-smoke-test:
