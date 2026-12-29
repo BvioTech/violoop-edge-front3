@@ -140,6 +140,27 @@ private slots:
         QCOMPARE(statusSpy.count(), 1);
     }
 
+    void startupErrors_data()
+    {
+        QTest::addColumn<int>("status");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("credits") << 402 << QStringLiteral("额度不足");
+        QTest::newRow("network") << 502 << QStringLiteral("检查网络");
+        QTest::newRow("service") << 503 << QStringLiteral("暂不可用");
+        QTest::newRow("timeout") << 504 << QStringLiteral("超时");
+    }
+
+    void startupErrors()
+    {
+        QFETCH(int, status);
+        QFETCH(QString, expected);
+        VoiceCallStore store;
+        store.startCall();
+        store.responseReceived(VoiceCallStore::startPath(), status, QStringLiteral(R"({"ok":false})"));
+        QVERIFY(store.errorText().contains(expected));
+        QVERIFY(!store.active());
+    }
+
     void startFailureAndTransportErrorResetCall()
     {
         VoiceCallStore store(60000, 60);
