@@ -556,14 +556,18 @@ QString VoiceCallStore::formatError(int statusCode, const QString &reason, bool 
         return loc("挂断失败，请重试", "Failed to hang up, please try again");
     if (statusCode == 401)
         return loc("设备未登录，无法开启语音通话", "Device not signed in; cannot start voice call");
+    if (statusCode == 402)
+        return loc("云端额度不足，请在电脑端查看用量", "Insufficient cloud credits. Check usage on your computer.");
+    if (statusCode == 502)
+        return loc("无法连接语音服务，请检查网络后重试", "Cannot reach the voice service. Check your network and retry.");
+    if (statusCode == 504)
+        return loc("语音连接超时，请检查网络后重试", "Voice connection timed out. Check your network and retry.");
     if (statusCode == 409)
         return loc("音频设备正忙，请稍后再试", "Audio device is busy, please try again later");
-    if (reason == QLatin1String("no-gateway-grant"))
-        return loc("未获取到语音网关凭据", "Voice gateway credentials unavailable");
     if (reason == QLatin1String("no-realtime-model"))
-        return loc("未配置可用的实时语音模型", "No realtime voice model configured");
+        return loc("暂无可用的实时语音模型，请稍后重试", "No realtime voice model available. Try again later.");
     if (statusCode == 503)
-        return loc("实时语音服务暂不可用", "Realtime voice service temporarily unavailable");
+        return loc("语音服务暂不可用，请稍后重试", "Voice service unavailable. Try again later.");
     if (!reason.isEmpty())
         return loc("语音通话已断开：", "Voice call disconnected: ") + reason;
     return loc("语音连接失败，请重试", "Voice connection failed, please try again");
