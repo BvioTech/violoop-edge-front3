@@ -46,10 +46,6 @@ TestPageFrame {
             spacing: 12
             DevButton { text: "刷新列表"; onClicked: restClient.get("/audio/factory-test/files") }
             DevButton {
-                text: "安装测试音频包"
-                onClicked: restClient.postJson("/audio/factory-test/install", "{}")
-            }
-            DevButton {
                 text: "停止播放"
                 onClicked: restClient.postJson("/audio/factory-test/stop", "{}")
             }
